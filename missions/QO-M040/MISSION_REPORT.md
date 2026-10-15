@@ -63,7 +63,14 @@ The source inventory and existing Global Monitor remain the evidence for those f
 - `docs/contracts/REPORTING_WORKSPACE_V1.md`, `docs/INTEGRATION_MATRIX.md`, `docs/PROJECT_STATUS.md` — versioned semantics, source eligibility and current status.
 - `tests/reporting-workspace.test.mjs` — M040 contract and changed/missing/malformed-file coverage.
 - M030 source evidence and existing adapter hashes remain recorded in `docs/INTEGRATION_MATRIX.md`; no source repository was changed.
-- Repository branch was `main`; baseline clean HEAD was `d9126113e7b9ff676e0575309187eb0bcc8ea53d`. The final local implementation/closeout commit and clean worktree are reported in the task handoff; the report is included in that closeout commit.
+
+## Repo branch / HEAD
+
+- Repository branch: `main`.
+- Starting clean HEAD: `d9126113e7b9ff676e0575309187eb0bcc8ea53d`.
+- Application/contracts/tests commit: `aa2080a` (`Add source-backed analytics and report workspaces`).
+- Initial mission closeout commit: `0105914` (`Close out QO-M040 with verified status evidence`).
+- This report-completeness correction is committed after `0105914`; the final tip and clean post-commit status are recorded in the task handoff, because a commit cannot contain its own hash.
 
 ## Remaining risks and handoff
 
