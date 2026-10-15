@@ -16,6 +16,10 @@ import {
 } from "@/lib/global-monitor-contract.js";
 import { buildSourceInventoryExport } from "@/lib/source-inventory-export.js";
 import { validateReportIndex } from "@/lib/reporting-contract.js";
+import { validateMissionCenterSnapshot } from "@/lib/mission-center-contract.js";
+import { deriveIncidents } from "@/lib/diagnostics-model.js";
+import IncidentCenter from "@/components/incident-center";
+import MissionCenter, { type MissionCenterReadState } from "@/components/mission-center";
 import ResearchWorkspaces, { type ReportIndexReadState } from "@/components/research-workspaces";
 import {
   LOCKED_PALETTES,
@@ -43,7 +47,7 @@ type WorkspaceTab = "chart" | "evidence";
 type ChartPalette = { up: string; down: string; polymarket: string; options: string };
 type GlobalMonitorResponse = ReturnType<typeof validateGlobalMonitorResponse>;
 type EngineMonitorStatus = ReturnType<typeof validateEngineMonitorStatus>;
-type GlobalMonitorReadState = { status: "loading" } | { status: "ready"; response: GlobalMonitorResponse } | { status: "error" };
+type GlobalMonitorReadState = { status: "loading" } | { status: "ready"; response: GlobalMonitorResponse } | { status: "error"; observedAtUtc: string };
 
 type SourceRecord = {
   id: ProjectId;
@@ -164,7 +168,7 @@ const SECTION_COPY: Record<SectionId, { title: string; kicker: string; descripti
   incidents: {
     title: "Incidents",
     kicker: "EVIDENCE-BACKED ONLY",
-    description: "No incident records have been imported or verified.",
+    description: "Observed conditions are derived from validated source and local report records; UNKNOWN remains separate.",
   },
   missions: {
     title: "AI Missions",
@@ -187,10 +191,6 @@ const EMPTY_MESSAGES: Partial<Record<SectionId, { title: string; body: string }>
   replay: {
     title: "No replay artifact accepted",
     body: "The Observatory has not loaded an engine-owned replay or backtest. This panel will stay empty until a source artifact passes the read-only contract.",
-  },
-  incidents: {
-    title: "No verified incident records",
-    body: "An incident must link to evidence and a source timestamp. No incident feed is connected.",
   },
 };
 
@@ -238,7 +238,10 @@ export default function ObservatoryShell() {
   const [workspaceTab, setWorkspaceTab] = useState<WorkspaceTab>("chart");
   const [monitorRead, setMonitorRead] = useState<GlobalMonitorReadState>({ status: "loading" });
   const [reportRead, setReportRead] = useState<ReportIndexReadState>({ status: "idle" });
+  const [missionRead, setMissionRead] = useState<MissionCenterReadState>({ status: "idle" });
+  const [monitorReload, setMonitorReload] = useState(0);
   const [reportReload, setReportReload] = useState(0);
+  const [missionReload, setMissionReload] = useState(0);
   const searchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -253,13 +256,13 @@ export default function ObservatoryShell() {
         if (active) setMonitorRead({ status: "ready", response });
       })
       .catch(() => {
-        if (active) setMonitorRead({ status: "error" });
+        if (active) setMonitorRead({ status: "error", observedAtUtc: new Date().toISOString() });
       });
     return () => { active = false; };
-  }, []);
+  }, [monitorReload]);
 
   useEffect(() => {
-    if (section !== "reports") return;
+    if (section !== "reports" && section !== "incidents" && section !== "missions") return;
     let active = true;
     const controller = new AbortController();
     fetch("/api/reporting-workspace", { cache: "no-store", signal: controller.signal })
@@ -272,13 +275,35 @@ export default function ObservatoryShell() {
         if (active) setReportRead({ status: "ready", index });
       })
       .catch(() => {
-        if (active) setReportRead({ status: "error" });
+        if (active) setReportRead({ status: "error", observedAtUtc: new Date().toISOString() });
       });
     return () => {
       active = false;
       controller.abort();
     };
   }, [section, reportReload]);
+
+  useEffect(() => {
+    if (section !== "incidents" && section !== "missions") return;
+    let active = true;
+    const controller = new AbortController();
+    fetch("/api/mission-center", { cache: "no-store", signal: controller.signal })
+      .then((response) => {
+        if (!response.ok) throw new Error("Local mission metadata unavailable.");
+        return response.json();
+      })
+      .then((payload: unknown) => validateMissionCenterSnapshot(payload))
+      .then((snapshot) => {
+        if (active) setMissionRead({ status: "ready", snapshot });
+      })
+      .catch(() => {
+        if (active) setMissionRead({ status: "error", observedAtUtc: new Date().toISOString() });
+      });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [section, missionReload]);
 
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
@@ -312,6 +337,11 @@ export default function ObservatoryShell() {
     if (monitorRead.status !== "ready") return null;
     return Object.fromEntries(monitorRead.response.projects.map((project) => [project.project_id, project])) as Record<ProjectId, EngineMonitorStatus>;
   }, [monitorRead]);
+
+  const currentIncidents = useMemo(() => deriveIncidents({ monitor: monitorRead, reports: reportRead, missions: missionRead }), [monitorRead, reportRead, missionRead]);
+  const incidentInputsSettled = [monitorRead.status, reportRead.status, missionRead.status]
+    .every((status) => status === "ready" || status === "error");
+  const incidentNavCount = incidentInputsSettled ? String(currentIncidents.length) : "?";
 
   const visibleSources = useMemo(() => {
     const query = searchQuery.trim().toLocaleLowerCase();
@@ -569,12 +599,18 @@ export default function ObservatoryShell() {
               </tbody>
             </table>
           </div>
-        ) : (
+        ) : ledgerTab === "runs" ? (
           <EmptyModule
-            glyph={ledgerTab === "runs" ? "∅" : "△"}
-            title={ledgerTab === "runs" ? "No run artifacts accepted" : "No verified incidents"}
-            body={ledgerTab === "runs" ? "No run or replay instance was eligible in the QO-M000 read surface." : "No incident artifact with a source timestamp and evidence reference has been imported."}
+            glyph="∅"
+            title="No run artifacts accepted"
+            body="No run or replay instance was eligible in the QO-M000 read surface."
           />
+        ) : (
+          <div className="ledger-incident-summary" role="status" aria-live="polite">
+            <span className="square-marker" aria-hidden="true" />
+            <p>{incidentInputsSettled ? currentIncidents.length === 0 ? "No supported incident condition is present in the current validated observations. UNKNOWN states are not counted as incidents." : `${currentIncidents.length} supported incident condition${currentIncidents.length === 1 ? "" : "s"} is present in the current Observatory snapshot.` : "Incident count is UNKNOWN while approved observations are still loading."}</p>
+            <button type="button" className="text-button" onClick={() => setSection("incidents")}>Open Incident Center</button>
+          </div>
         )}
       </section>
     );
@@ -625,33 +661,36 @@ export default function ObservatoryShell() {
     );
   }
 
-  function renderMissionStatus() {
-    const missions = [
-      { id: "QO-M000", title: "Source truth & harness reconciliation", status: "PASS", detail: "Source map complete · no engine data connection" },
-      { id: "QO-M010", title: "Next.js foundation & locked design", status: "PASS", detail: "Local UI shell and focused checks verified" },
-      { id: "QO-M020", title: "First verified data integration", status: "PASS", detail: "Governance-only source path verified · runtime remains UNKNOWN" },
-      { id: "QO-M030", title: "Verified three-engine global monitoring", status: "PASS", detail: "Futures workflow verified · Polymarket docs verified · OV1 remains UNKNOWN" },
-    ];
-    return (
-      <section className="panel mission-panel">
-        <div className="panel-heading"><div><p className="eyebrow">MISSIONCTL · LOCAL METADATA</p><h2>Verified monitoring scope</h2></div><StatusLabel tone="muted">NO AUTO-RUN</StatusLabel></div>
-        <p className="inspector-summary">These are project harness notes for this implementation snapshot. They do not indicate source-engine activity.</p>
-        <div className="mission-list">
-          {missions.map((mission) => (
-            <div className="mission-row" key={mission.id}>
-              <span className="mission-code">{mission.id}</span>
-              <span className="mission-copy"><strong>{mission.title}</strong><small>{mission.detail}</small></span>
-              <StatusLabel tone={mission.status === "PASS" ? "verified" : "unknown"}>{mission.status}</StatusLabel>
-            </div>
-          ))}
-        </div>
-      </section>
-    );
+  function retryGlobalMonitor() {
+    setMonitorRead({ status: "loading" });
+    setMonitorReload((current) => current + 1);
+  }
+
+  function retryReports() {
+    setReportRead({ status: "loading" });
+    setReportReload((current) => current + 1);
+  }
+
+  function retryMissionMetadata() {
+    setMissionRead({ status: "loading" });
+    setMissionReload((current) => current + 1);
   }
 
   function renderSectionContent() {
     if (section === "settings") return renderSettings();
-    if (section === "missions") return renderMissionStatus();
+    if (section === "incidents") return (
+      <IncidentCenter
+        monitor={monitorRead}
+        reports={reportRead}
+        missions={missionRead}
+        projectFilter={projectFilter}
+        searchQuery={searchQuery}
+        onRetryMonitor={retryGlobalMonitor}
+        onRetryReports={retryReports}
+        onRetryMissions={retryMissionMetadata}
+      />
+    );
+    if (section === "missions") return <MissionCenter state={missionRead} reports={reportRead} searchQuery={searchQuery} onRetry={retryMissionMetadata} />;
     if (section === "analytics" || section === "journal" || section === "reports") {
       return (
         <ResearchWorkspaces
@@ -661,10 +700,7 @@ export default function ObservatoryShell() {
           projectFilter={projectFilter}
           searchQuery={searchQuery}
           reportState={reportRead}
-          onRetryReports={() => {
-            setReportRead({ status: "loading" });
-            setReportReload((current) => current + 1);
-          }}
+          onRetryReports={retryReports}
         />
       );
     }
@@ -672,7 +708,7 @@ export default function ObservatoryShell() {
       return <>{section === "overview" && renderGlobalStatusNotice()}{renderChartWorkspace()}{renderSourceLedger()}</>;
     }
     const empty = EMPTY_MESSAGES[section];
-    return empty ? <section className="panel standalone-empty"><EmptyModule glyph={section === "incidents" ? "△" : "∅"} title={empty.title} body={empty.body} /></section> : null;
+    return empty ? <section className="panel standalone-empty"><EmptyModule glyph="∅" title={empty.title} body={empty.body} /></section> : null;
   }
 
   const currentPage = SECTION_COPY[section];
@@ -695,7 +731,7 @@ export default function ObservatoryShell() {
         </label>
         <div className="global-search">
           <span aria-hidden="true">⌕</span>
-          <input ref={searchRef} type="search" aria-label="Search source inventory" placeholder="Search projects, evidence, HEAD…" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} />
+          <input ref={searchRef} type="search" aria-label="Search sources, incidents, and missions" placeholder="Search sources, evidence, incidents…" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} />
           <kbd>Ctrl K</kbd>
         </div>
         <div className="header-right">
@@ -715,11 +751,13 @@ export default function ObservatoryShell() {
           <nav className="primary-nav">
             {NAV_ITEMS.map((item) => (
               <button type="button" key={item.id} className={`nav-item ${section === item.id ? "active" : ""}`} aria-label={item.label} title={item.label} aria-current={section === item.id ? "page" : undefined} onClick={() => {
+                if (section === item.id) return;
                 setSection(item.id);
-                if (item.id === "reports") setReportRead({ status: "loading" });
+                if (item.id === "reports" || item.id === "incidents" || item.id === "missions") setReportRead({ status: "loading" });
+                if (item.id === "incidents" || item.id === "missions") setMissionRead({ status: "loading" });
               }}>
                 <span className="nav-glyph" aria-hidden="true">{item.icon}</span><span>{item.label}</span>
-                {item.id === "incidents" && <span className="nav-count">0</span>}
+                {item.id === "incidents" && <span className="nav-count">{incidentNavCount}</span>}
               </button>
             ))}
           </nav>
@@ -764,12 +802,12 @@ export default function ObservatoryShell() {
             ))}
           </section>
 
-          {(section === "replay" || section === "incidents") && (
+          {section === "replay" && (
             <div className="section-unknown-banner"><span aria-hidden="true">◇</span> NO ELIGIBLE SOURCE RECORDS <small>Unknown state · no demonstration values</small></div>
           )}
           {renderSectionContent()}
 
-          <footer className="app-footer"><span>QUANT OBSERVATORY · LOCAL READ-ONLY MONITOR</span><span>Source evidence only · freshness, runtime, and trading outcomes remain separate</span><span>QO-M040 · {monitorRead.status === "ready" ? formatMonitorTimestamp(monitorRead.response.checked_at_utc) : monitorRead.status === "loading" ? "CHECKING" : "ERROR"}</span></footer>
+          <footer className="app-footer"><span>QUANT OBSERVATORY · LOCAL READ-ONLY MONITOR</span><span>Source evidence only · freshness, runtime, and trading outcomes remain separate</span><span>QO-M050 · {monitorRead.status === "ready" ? formatMonitorTimestamp(monitorRead.response.checked_at_utc) : monitorRead.status === "loading" ? "CHECKING" : "ERROR"}</span></footer>
         </main>
       </div>
     </div>

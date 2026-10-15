@@ -25,6 +25,8 @@ export const REPORT_DOCUMENTS = Object.freeze([
   Object.freeze({ id: "QO-M010", category: "mission", title: "Next.js Foundation & Locked Design", path: "missions/QO-M010/MISSION_REPORT.md", requireDeclaredStatus: true }),
   Object.freeze({ id: "QO-M020", category: "mission", title: "First Verified Data Integration", path: "missions/QO-M020/MISSION_REPORT.md", requireDeclaredStatus: true }),
   Object.freeze({ id: "QO-M030", category: "mission", title: "Verified Three-Engine Monitoring", path: "missions/QO-M030/MISSION_REPORT.md", requireDeclaredStatus: true }),
+  Object.freeze({ id: "QO-M040", category: "mission", title: "Analytics, Trade Journal & Reports", path: "missions/QO-M040/MISSION_REPORT.md", requireDeclaredStatus: true }),
+  Object.freeze({ id: "QO-M050", category: "mission", title: "Incidents, Diagnostics & AI Mission Monitoring", path: "missions/QO-M050/MISSION_REPORT.md", requireDeclaredStatus: true }),
   Object.freeze({ id: "project-status", category: "project", title: "Current Project Status", path: "docs/PROJECT_STATUS.md", requireDeclaredStatus: false }),
   Object.freeze({ id: "integration-matrix", category: "project", title: "Integration Matrix", path: "docs/INTEGRATION_MATRIX.md", requireDeclaredStatus: false }),
 ]);

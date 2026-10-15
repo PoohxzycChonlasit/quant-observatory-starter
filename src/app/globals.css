@@ -489,6 +489,73 @@ tbody tr:hover, tbody tr.selected-row { background: color-mix(in srgb, var(--ser
 .report-download > span { color: var(--ink); font-weight: 700; }
 .report-download small { grid-column: 2; color: var(--muted); font: 7px var(--mono); }
 .report-download-disabled { margin: 11px 12px; padding: 8px; border: 1px dashed var(--line-strong); color: var(--muted); font: 8px/1.5 var(--mono); }
+.incident-center, .mission-center { display: grid; gap: 10px; min-width: 0; }
+.incident-source-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--line); background: var(--panel-alt); }
+.incident-source-strip > div { min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 8px 10px; border-right: 1px solid var(--line); color: var(--muted); font: 8px var(--mono); }
+.incident-source-strip > div:last-child { border-right: 0; }
+.incident-source-strip > div > span:first-child { color: var(--quiet); letter-spacing: .04em; }
+.incident-source-strip time { color: var(--quiet); overflow-wrap: anywhere; }
+.incident-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 9px; border: 1px solid var(--line); background: var(--panel); }
+.segmented-control { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line); background: var(--canvas); }
+.segmented-control button { min-height: 28px; padding: 4px 9px; border: 0; background: transparent; color: var(--muted); font: 9px var(--mono); cursor: pointer; }
+.segmented-control button.active { background: var(--panel); color: var(--ink); outline: 1px solid var(--line-strong); }
+.segmented-control button span { margin-left: 4px; color: var(--quiet); }
+.incident-filter-row { display: flex; flex-wrap: wrap; align-items: end; gap: 7px; }
+.incident-filter-row label { display: flex; flex-direction: column; gap: 3px; color: var(--quiet); font: 7px var(--mono); letter-spacing: .04em; }
+.incident-filter-row select { min-height: 28px; min-width: 112px; padding: 4px 7px; border: 1px solid var(--line-strong); background: var(--canvas); color: var(--ink); font: 9px var(--mono); }
+.incident-export { min-height: 28px; padding: 4px 8px; border: 1px solid var(--line-strong); background: var(--panel); }
+.incident-policy-note { margin: 0; padding: 8px 10px; border-left: 2px solid var(--series-options); background: var(--panel-alt); color: var(--muted); font-size: 9px; line-height: 1.5; }
+.incident-layout, .mission-center-layout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(290px, .9fr); gap: 10px; align-items: start; min-width: 0; }
+.incident-list-panel, .incident-inspector-panel, .mission-list-panel, .mission-inspector-panel { min-width: 0; }
+.incident-inspector-panel .panel-heading > div { min-width: 0; }
+.incident-inspector-panel .panel-heading h2 { overflow-wrap: anywhere; }
+.incident-list, .mission-center-list { padding: 0 9px; }
+.incident-card { width: 100%; display: grid; grid-template-columns: 25px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 9px 4px; border: 0; border-top: 1px solid var(--line); background: transparent; color: var(--ink); text-align: left; cursor: pointer; }
+.incident-card:hover, .incident-card.selected, .mission-center-row:hover, .mission-center-row.selected { background: color-mix(in srgb, var(--series-up) 6%, var(--panel)); }
+.incident-card:focus-visible, .mission-center-row:focus-visible, .segmented-control button:focus-visible, .incident-filter-row select:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 1px; }
+.incident-card-mark { width: 23px; height: 23px; display: grid; place-items: center; border: 1px solid var(--line-strong); color: var(--accent-text); font: 12px var(--mono); }
+.incident-card-copy { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.incident-card-copy strong { color: var(--ink); font-size: 9px; overflow-wrap: anywhere; }
+.incident-card-copy small { color: var(--quiet); font: 7px/1.45 var(--mono); overflow-wrap: anywhere; }
+.incident-card-copy > span { color: var(--muted); font-size: 8px; line-height: 1.45; }
+.incident-card-status { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.incident-card-status .status-label { white-space: normal; text-align: right; }
+.incident-empty { display: grid; justify-items: center; gap: 6px; min-height: 155px; padding: 18px; color: var(--muted); text-align: center; }
+.incident-empty > span { color: var(--accent-text); font: 18px var(--mono); }
+.incident-empty strong { color: var(--ink); font: 700 9px var(--mono); }
+.incident-empty p { max-width: 400px; margin: 0; font-size: 9px; line-height: 1.5; }
+.incident-retry-row { display: flex; flex-wrap: wrap; gap: 7px; padding: 4px 11px 10px; }
+.incident-evidence-list > div { grid-template-columns: 118px minmax(0, 1fr); }
+.incident-evidence-list dd { line-height: 1.5; overflow-wrap: anywhere; }
+.incident-ack-box { display: grid; gap: 5px; margin: 11px 12px; padding: 9px; border: 1px solid var(--line); background: var(--panel-alt); }
+.incident-ack-box strong { color: var(--ink); font: 700 8px var(--mono); }
+.incident-ack-box p, .incident-ack-box small { margin: 0; color: var(--muted); font-size: 8px; line-height: 1.5; overflow-wrap: anywhere; }
+.incident-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; padding: 8px 10px; border-top: 1px solid var(--line); color: var(--quiet); font: 7px var(--mono); }
+.mission-center-banner { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(250px, .85fr); gap: 10px; padding: 10px 12px; border: 1px solid var(--line); background: var(--panel-alt); }
+.mission-center-banner > div { display: grid; align-content: center; gap: 4px; }
+.mission-center-banner .eyebrow { margin: 0; color: var(--quiet); }
+.mission-center-banner strong { color: var(--ink); font: 700 12px var(--mono); }
+.mission-center-banner > div > span { color: var(--muted); font-size: 9px; line-height: 1.5; }
+.mission-center-banner dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; margin: 0; }
+.mission-center-banner dl > div { display: grid; align-content: center; gap: 5px; min-width: 0; padding: 7px; border-left: 1px solid var(--line); }
+.mission-center-banner dt { color: var(--quiet); font: 7px var(--mono); }
+.mission-center-banner dd { margin: 0; color: var(--ink); font: 8px/1.45 var(--mono); overflow-wrap: anywhere; }
+.mission-center-row { width: 100%; display: grid; grid-template-columns: 68px minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 52px; padding: 7px 4px; border: 0; border-top: 1px solid var(--line); background: transparent; color: var(--ink); text-align: left; cursor: pointer; }
+.mission-center-row .status-label { white-space: normal; }
+.mission-center-copy { min-width: 0; display: grid; gap: 4px; }
+.mission-center-copy strong { color: var(--ink); font-size: 8px; overflow-wrap: anywhere; }
+.mission-center-copy small { color: var(--quiet); font: 7px/1.45 var(--mono); overflow-wrap: anywhere; }
+.mission-selected-title { margin: 10px 12px; color: var(--muted); font-size: 9px; line-height: 1.5; }
+.mission-checkpoint-note { margin: 10px 12px; padding: 8px; border-left: 2px solid var(--series-up); background: var(--panel-alt); }
+.mission-checkpoint-note strong { color: var(--quiet); font: 7px var(--mono); }
+.mission-checkpoint-note p { margin: 5px 0 0; color: var(--muted); font-size: 8px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.next-mission-notice { display: flex; align-items: flex-start; gap: 8px; padding: 9px 11px; border: 1px dashed var(--line-strong); background: var(--panel-alt); }
+.next-mission-notice > div { flex: 1; min-width: 0; }
+.next-mission-notice strong { color: var(--ink); font: 700 9px var(--mono); }
+.next-mission-notice p { margin: 4px 0 0; color: var(--muted); font-size: 8px; line-height: 1.5; }
+.mission-center-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; padding: 8px 2px; color: var(--quiet); font: 7px var(--mono); }
+.mission-state-panel > p { margin: 11px 12px; color: var(--muted); font-size: 9px; line-height: 1.5; }
+.mission-state-panel > .text-button { margin: 0 12px 12px; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
 .app-footer { display: flex; justify-content: space-between; gap: 12px; margin-top: 11px; padding: 9px 2px 0; border-top: 1px solid var(--line); color: var(--quiet); font: 8px var(--mono); letter-spacing: .035em; }
@@ -530,7 +597,7 @@ tbody tr:hover, tbody tr.selected-row { background: color-mix(in srgb, var(--ser
   .project-nav-item { display: flex; justify-content: center; padding: 8px 0; font-size: 0; }
   .project-state-mark { display: none; }
   .workspace-grid { grid-template-columns: minmax(0, 1fr); }
-  .analytics-layout, .reports-layout { grid-template-columns: minmax(0, 1fr); }
+  .analytics-layout, .reports-layout, .incident-layout, .mission-center-layout { grid-template-columns: minmax(0, 1fr); }
   .chart-panel { min-height: unset; }
   .chart-canvas { height: 340px; }
   .inspector-panel { min-height: unset; }
@@ -604,6 +671,25 @@ tbody tr:hover, tbody tr.selected-row { background: color-mix(in srgb, var(--ser
   .report-card-status .status-label { text-align: left; }
   .report-archive-status time { flex-basis: 100%; }
   .report-evidence-list > div { grid-template-columns: 86px minmax(0, 1fr); }
+  .incident-source-strip { grid-template-columns: 1fr; }
+  .incident-source-strip > div { border-right: 0; border-bottom: 1px solid var(--line); }
+  .incident-source-strip > div:last-child { border-bottom: 0; }
+  .incident-toolbar { align-items: stretch; flex-direction: column; }
+  .segmented-control { width: max-content; max-width: 100%; }
+  .segmented-control button { padding-inline: 7px; }
+  .incident-filter-row { align-items: stretch; }
+  .incident-filter-row label { flex: 1 1 105px; min-width: 0; }
+  .incident-filter-row select { min-width: 0; width: 100%; }
+  .incident-export { align-self: end; }
+  .incident-card, .mission-center-row { grid-template-columns: 25px minmax(0, 1fr); }
+  .mission-center-row { grid-template-columns: 63px minmax(0, 1fr); }
+  .incident-card-status, .mission-center-row > .status-label { grid-column: 2; align-items: flex-start; flex-direction: row; flex-wrap: wrap; }
+  .mission-center-banner { grid-template-columns: minmax(0, 1fr); }
+  .mission-center-banner dl { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .incident-evidence-list > div { grid-template-columns: 84px minmax(0, 1fr); }
+  .next-mission-notice { flex-wrap: wrap; }
+  .next-mission-notice > .status-label { margin-left: 18px; }
+  .mission-center-footer { justify-content: flex-start; }
   .metric-unknown-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .metric-unknown:last-child { grid-column: 1 / -1; }
   .analytics-chart-empty { min-height: 205px; }

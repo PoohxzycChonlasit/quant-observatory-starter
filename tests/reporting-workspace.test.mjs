@@ -74,7 +74,7 @@ test("report index reads only fixed local documents and binds metadata to exact 
   assert.deepEqual(index.reports.map(({ id }) => id), REPORTING_CONTRACT.documentIds);
   assert.ok(index.reports.every((report) => report.availability === "AVAILABLE" && report.source_validation_status === "VERIFIED"));
   assert.equal(index.reports[0].declared_status, "PASS");
-  assert.equal(index.reports[4].declared_status, null);
+  assert.equal(index.reports.find(({ id }) => id === "project-status").declared_status, null);
   assert.ok(index.reports.every((report) => report.source_timestamp_utc === null));
 
   const downloaded = await readAllowlistedReportDownloadAtRoot(root, "QO-M000");

@@ -9,7 +9,7 @@ MANDATORY=["AGENTS.md","README.md","docs/PROJECT_CHARTER.md","docs/DESIGN_LOCK.m
  "docs/QUALITY_GATES.md","docs/CONTEXT_PROTOCOL.md","docs/CODEX_CONFIGURATION.md",
  "docs/INTEGRATION_MATRIX.md","docs/PROJECT_STATUS.md","docs/research/SOURCES_2026-10-16.md",
  "design/reference/APPROVED_UI_REFERENCE.png","design/reference/SHA256.txt",
- "campaigns/foundation.json",".codex/config.toml"]
+ "campaigns/foundation.json","campaigns/diagnostics.json",".codex/config.toml"]
 
 def validate(root:Path=ROOT) -> list[str]:
     issues=[]
@@ -43,6 +43,13 @@ def validate(root:Path=ROOT) -> list[str]:
             if x["mission_id"]!=mid:issues.append(f"id mismatch {mid}")
             if x["initial_status"]!="PLANNED":issues.append(f"wrong initial status {mid}")
             if any(dep not in mids or mids.index(dep)>=mids.index(mid) for dep in x["dependencies"]):issues.append(f"bad dependencies {mid}")
+        diagnostics=json.loads((root/"campaigns/diagnostics.json").read_text(encoding="utf8"))
+        if diagnostics.get("campaign_id")!="QO-DIAGNOSTICS-001":issues.append("diagnostics campaign identity mismatch")
+        if diagnostics.get("owner_authorized") is not False:issues.append("diagnostics campaign is unexpectedly authorized")
+        if diagnostics.get("missions")!=["QO-M050"]:issues.append("diagnostics campaign exceeds its bounded mission scope")
+        if any(diagnostics.get(flag) is not False for flag in ("allow_live_orders","allow_source_engine_edits","allow_protected_datasets","allow_paper_promotion","allow_public_deploy")):
+            issues.append("diagnostics campaign contains a prohibited capability")
+        if diagnostics.get("max_heavy_concurrency")!=1:issues.append("diagnostics heavy job limit is not one")
     except (ValueError,OSError,KeyError) as e:issues.append(f"JSON/manifest error {e}")
     # Prevent accidental committed runtime secret material in starter.
     for x in root.rglob('*'):

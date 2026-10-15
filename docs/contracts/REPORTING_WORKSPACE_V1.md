@@ -15,12 +15,13 @@
 
 ## Local report index
 
-- `qo.report-index.v1` reads exactly these local Observatory files: `missions/QO-M000/MISSION_REPORT.md`, `missions/QO-M010/MISSION_REPORT.md`, `missions/QO-M020/MISSION_REPORT.md`, `missions/QO-M030/MISSION_REPORT.md`, `docs/PROJECT_STATUS.md`, and `docs/INTEGRATION_MATRIX.md`.
+- `qo.report-index.v1` reads exactly these local Observatory files: `missions/QO-M000/MISSION_REPORT.md`, `missions/QO-M010/MISSION_REPORT.md`, `missions/QO-M020/MISSION_REPORT.md`, `missions/QO-M030/MISSION_REPORT.md`, `missions/QO-M040/MISSION_REPORT.md`, `missions/QO-M050/MISSION_REPORT.md`, `docs/PROJECT_STATUS.md`, and `docs/INTEGRATION_MATRIX.md`.
 - The API accepts report IDs from this fixed list. It never accepts a caller-selected path. The download hook returns Markdown bytes for one allowlisted ID only and requires the SHA-256 shown by the selected index record.
 - The adapter rejects symlinks/path escapes, empty or oversized files, invalid UTF-8, malformed mission status, and files that change while being captured. SHA-256 is computed over the exact captured bytes. The index returns only metadata, not raw report contents.
 - `source_validation_status: VERIFIED` means the fixed local path and captured file bytes passed the file checks. `declared_status` is parsed from the mission report and describes what that document claims; it is not independent proof that the report's claims are true.
 - `checked_at_utc` is the Observatory's local file-check time. `source_timestamp_utc` is `null`; a file check time is not a source event or report verification time.
 - Missing files are `UNKNOWN`; unsafe or malformed files are `BLOCKED`; unexpected read failures are `ERROR`. The UI keeps those states distinct from the mission report's declared status.
+- M040 and M050 are explicit mission entries in the fixed registry. Their declared status is parsed from the Markdown report and remains a document claim separate from byte-integrity validation.
 - Download re-captures the allowlisted file and compares its digest with the caller's indexed digest. A changed file returns `409 REPORT_CHANGED`; this prevents a stale inspector from labeling a different file as the indexed bytes.
 - The adapter checks fixed paths, symlinks, canonical paths, file size, and file metadata before and after capture. These checks detect ordinary changes; a hostile concurrent replacement of a path ancestor is not atomically excluded on the local filesystem.
 

@@ -25,7 +25,8 @@ type WorkspaceProject = BaseProject & {
 };
 type ReportIndex = ReturnType<typeof validateReportIndex>;
 export type ReportIndexReadState =
-  | { status: "idle" | "loading" | "error" }
+  | { status: "idle" | "loading" }
+  | { status: "error"; observedAtUtc?: string }
   | { status: "ready"; index: ReportIndex };
 
 const SOURCE_EXPLANATION: Record<ProjectId, { analytics: string; journal: string }> = {

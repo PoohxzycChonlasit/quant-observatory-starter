@@ -9,6 +9,14 @@ Harness = guidance + tools + state + guardrails + verification + handoffs around
 - **Work packet**: independently delegated, read-heavy or isolated bounded unit. One main writer coordinates; subagents return findings, not approvals.
 - **Checkpoint**: durable state describing done/not done, tests, SHA, budget usage, blockers, pending actions; persist before compaction and before ending session.
 
+## Explicit campaign identity in missionctl
+
+- The default selector remains `QO-FOUNDATION-001` and its existing shared `.harness_runtime/mission_state.json` history retains that root campaign identity.
+- A caller may explicitly select a fixed campaign with `--campaign-id`. The current additional selector `QO-DIAGNOSTICS-001` maps only to `campaigns/diagnostics.json`, whose exact allowed mission list is `QO-M050`; all prohibited capability flags must remain false and heavy concurrency is fixed at one.
+- The Diagnostics manifest's `owner_authorized: false` is policy metadata, not the current receipt. M050 authorization is recorded as a separate asserted receipt for that campaign. The CLI does not authenticate the receipt or launch agents.
+- Existing mission records without per-record campaign identity remain in shared history; their historical campaign is not rewritten. Consumers report missing campaign identity as `UNKNOWN` rather than inferring it from a later campaign selection.
+- M050 receipt or completion does not authorize, prepare, or start QO-M060 or later missions.
+
 ## Outer loop (policy, NOT an automatically installed daemon)
 `PREFLIGHT → SELECT_READY → EXECUTE_BOUNDED → VERIFY → CHECKPOINT → NEXT_OR_STOP`
 1. PREFLIGHT: check source repo, branch/HEAD/dirty state, mission authorization, owner-only gates, data permissions, time/token/CPU/RAM limits, prior one-shot receipts; stop if ambiguous.
