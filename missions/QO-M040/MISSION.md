@@ -1,15 +1,15 @@
 # QO-M040 — Analytics, Journal & Reports
 
-Status: **PLANNED — authorization NOT GRANTED.** Dependencies: QO-M030.
+Status: **PASS — see MISSION_REPORT.md.** Dependencies: QO-M030 (PASS). This records this authorized execution only; it does not authorize QO-M050 or later.
 
 ## Objective
-Implement research-run inspector, historical journals, charts and MD/CSV reports from verified read model.
+Extend the Observatory with honest Analytics, Trade Journal, and Reports views. Display only source-backed local evidence; keep metrics and event rows UNKNOWN/EMPTY where eligible run or event instances are absent.
 
 ## Expected output
-Queryable filterable reports tied to source SHA.
+Versioned analytics and journal contracts; a read-only fixed-path local report index with SHA-256-bound downloads; responsive UI; updated integration matrix and project status; mission closeout evidence.
 
 ## Non-negotiable boundary
-Do not aggregate incompatible trading modes or venues. General constraints from `AGENTS.md` and `docs/SECURITY_GATES.md` remain in force.
+No PnL or outcomes are synthesized or aggregated. No orders, collectors, market events, protected outcomes, credentials, or source trading-repository writes are permitted. QO-M050+ is outside this authorization. General constraints from `AGENTS.md` and `docs/SECURITY_GATES.md` remain in force.
 
 ## Verification and acceptance
 - Record inspected source paths and exact version/Git SHA; UNKNOWN when unavailable.

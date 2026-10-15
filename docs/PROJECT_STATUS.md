@@ -2,42 +2,54 @@
 
 ## Authorization and missions
 
-- The user-pasted task authorizes `QO-GLOBAL-MONITORING-001 / QO-M030` only. QO-M040 and later were not started.
-- QO-M000, QO-M010, QO-M020 and QO-M030 are recorded as `PASS`; mission-specific evidence is in each `missions/QO-Mxxx/MISSION_REPORT.md`.
-- The local `missionctl` schema is hardcoded to campaign `QO-FOUNDATION-001`. Its campaign-level state remains `PLANNED`; the separate M030 owner receipt and mission status are logged under that existing runtime without relabeling or rewriting M000–M020 history. `missionctl` records metadata only and does not run agents or source engines.
+- The user-pasted receipt `bb4b229c-d5e1-440c-83d1-7bbdfbcd231c` authorizes `QO-ANALYTICS-REPORTING-001 / QO-M040` only.
+- QO-M000, QO-M010, QO-M020 and QO-M030 remain accepted as `PASS`; each has its mission report. QO-M040 is closed as `PASS` in its mission report and local metadata runtime after the verification below.
+- QO-M050 and later remain unauthorized. `campaigns/foundation.json` retains `owner_authorized: false`.
+- The metadata-only `missionctl` remains hardcoded to campaign ID `QO-FOUNDATION-001`. The separate M040 receipt/status is recorded in `.harness_runtime/mission_state.json`; this does not rename or authorize the default campaign or any later mission.
 
 ## Observatory repository and application
 
-- M030 began from branch `main`, clean HEAD `1cd65d9bc7fc974c2d8e3c42191c3afb39c4943d`. The completed local closeout commit is reported in the M030 handoff.
-- The app presents three independent engine records in its Overview. `GET /api/global-status` is dynamic and `no-store`; other methods are not implemented. Source paths are fixed in server adapters and do not come from browser input.
-- M020's Futures adapter and its source-bound workflow contract remain in place. No source trading repository or source engine code was modified.
+- QO-M040 began on branch `main`, clean HEAD `d9126113e7b9ff676e0575309187eb0bcc8ea53d`.
+- The M020 Futures adapter and M030 three-project Global Monitor remain the accepted source-monitoring layer. This mission adds no trading-source adapter and does not change the existing source evidence snapshot in `docs/INTEGRATION_MATRIX.md`.
+- The production app serves the M040 local reporting endpoint at `/api/reporting-workspace`, with dynamic `no-store` responses and a fixed Observatory-local file allowlist. Downloads require the indexed SHA-256.
+- No source trading repository was modified or executed. The browser's existing M030 status request continued to read only its previously approved sources. No trading runtime, outcomes, market collection, orders, credentials, or protected dataset was accessed.
 
-## Three-engine status snapshot
+## Three-project analytics and journal status
 
-Last normal production API observation: `2026-10-15T22:09:14.705Z`.
+| Project | Supported source evidence | Analytics | Journal |
+|---|---|---|---|
+| Futures | M030's fixed workflow document is verified for its documented workflow claim. | `UNKNOWN`: no eligible metric-bearing run instance. | `EMPTY`: no approved trade-event instance or journal feed. |
+| Polymarket | M030's fixed README and schema blobs are verified as document/schema evidence. | `UNKNOWN`: no eligible run instance or metric-bearing record. | `EMPTY`: schemas are not event instances; no journal feed is approved. |
+| OV1 Options | No approved source identity or read surface is known. | `UNKNOWN`. | `EMPTY`; no source identity or journal read surface is approved. |
 
-| Project | Status supported by evidence | Still unknown |
-|---|---|---|
-| Futures | The fixed `docs/ai_os/CURRENT_LOOP.md` artifact at `adaptive-futures/main`, HEAD `594f0486e52a74676a0e1b8b7f8a6475697c999b`, records workflow task `CANDIDATE_A_V3_SOURCE_BINDING_SUCCESSOR_IMPLEMENTATION_001` as `CLOSED`. Artifact SHA-256: `CE7A6B7235A2867B303F11398A13B3F8A691A9445421C65123DE4A157FE0A2B7`. | Research gate, source event time, freshness, runtime, market state, orders, fills and outcomes. The older linked task report remains `IN_PROGRESS` / `remote_verified=false` and its deliverables remain unverified. |
-| Polymarket | Committed README and schema contracts at fixed `Polymarket-EV-Inventory-Engine/main`, HEAD `d8e3d7bb17ec776b3e0ecccca35604d2c4a66d3e`; the README's narrow `BOOTSTRAP_ONLY` statement and three artifact hashes are in `docs/INTEGRATION_MATRIX.md`. | Current workflow/research artifact, run/event instance, source time, freshness and runtime. The M000 inventory last recorded the worktree as dirty; M030 reads committed blobs and deliberately ignores uncommitted files. The external data workspace, protected shadow worktrees, runtime and outcomes were not accessed. |
-| OV1 Options | No approved repository identity or read surface was found in the accepted M000 inventory. No path was selected or probed. | Repository, HEAD, workflow, research, source time, freshness and runtime. Status and source validation remain `UNKNOWN`. |
+Analytics has no metrics, plotted series, or cross-project comparisons. The UI does not substitute zero PnL, zero drawdown, zero win rate, or sample data. Journal `EMPTY` means the Observatory has no eligible rows and does not mean that any engine had no trades. Source-document freshness remains separate from workflow/research status and runtime; no source timestamp is invented.
+
+## Local reports
+
+- The read-only report registry covers exactly M000, M010, M020, M030 reports plus `docs/PROJECT_STATUS.md` and `docs/INTEGRATION_MATRIX.md` within this checkout.
+- Its SHA-256 identifies the bytes captured from each fixed path. Mission `PASS` values are report-declared claims, shown separately from file-integrity validation. Source timestamps remain `UNKNOWN` (`null`).
+- A download is bound to the SHA-256 shown in the index; changed bytes return HTTP 409. Paths cannot be selected by a caller.
+- `public/m040/report-archive-cover.png` is decorative UI art with visible `UI ART · NOT EVIDENCE` labeling; it is not evidence.
 
 ## Verification
 
-- `npm test` — PASS, 28/28.
+Results recorded for the QO-M040 implementation:
+
 - `npm run lint` — PASS, no warnings.
-- `npm run typecheck` — PASS.
-- `npm run build` — PASS; `/api/global-status` is dynamic.
+- `npm run typecheck -- --pretty false` — PASS.
+- `npm test` — PASS, 34/34 JavaScript tests. Includes existing M020/Futures and M030 integration regressions plus M040 allowlist, hashing, malformed/missing/oversized/changed file, and unknown analytics/journal cases.
+- `npm run build` — PASS; `/api/reporting-workspace` is dynamic.
 - `py -3 scripts/validate_starter.py` — PASS.
 - `py -3 -m unittest discover -s tests -v` — PASS, 6/6.
-- Production endpoint check — GET returned 200 with `no-store`, exactly the three project IDs, all runtime fields `UNKNOWN`, no absolute source roots, and POST returned 405.
-- Fault-injection checks — a temporary local server with Git removed from its process PATH returned Futures/Polymarket `ERROR` and preserved OV1 `UNKNOWN`; a local proxy supplied a contract-valid `BLOCKED` record and a monitor-level HTTP 503. Browser review confirmed the blocked explanation and that route failure leaves project/source state `UNKNOWN`. All temporary servers were stopped. The M020 contract itself still reports `GIT_UNAVAILABLE` as before; the global adapter maps that infrastructure failure to `ERROR`.
-- Browser review covered 1440×1000 desktop and 375×812 mobile in Light and Dark. The three project cards, Polymarket evidence inspector, hash references, search, evidence map and mobile ledger overflow container were inspected. No document-level horizontal overflow was observed. `ERROR` and `BLOCKED` badges and explanations were visually checked with fault injection and a local fixture; no source repository was changed.
-- Actual browser zoom at 125% remains `UNVERIFIED`: the available browser control supports viewport sizes but not browser zoom. Browser previews were captured in the review session; no screenshot files were added to the repository.
+- Production endpoint smoke on localhost — PASS: index GET 200 with six fixed reports; M030 report integrity `VERIFIED`, declared status `PASS`, source timestamp `null`; indexed download bytes matched SHA-256; stale digest returned 409; missing digest 400; traversal 404. The fixed repository-root resolution worked in the production build.
+- Browser review — PASS for observed Light and Dark desktop/mobile views. Reviewed Analytics, Journal and Reports, including the non-evidence illustration label. At 375px, the page had no horizontal overflow; the 690px journal table stays in a named, keyboard-focusable horizontal scroll region. Dark desktop Analytics and Light/Dark mobile Reports were visually inspected. No screenshot files were retained in the repository.
+- Actual 125% browser zoom is `UNVERIFIED`: available browser controls expose viewport sizing but no browser-zoom control. Live UI fault injection for `BLOCKED`/`ERROR` was not performed; adapter/contract failure states were exercised with missing and malformed local fixtures, and visible UI labels preserve the status text.
+- Independent read-only source-safety and UI reviewers examined the implementation. Their status-truth, stale-download-hash, React-effect, and keyboard-scroll findings were corrected before final verification.
 
-## Remaining limits and risk
+## Remaining risk and stop boundary
 
-- The existing Futures adapter retains the documented small Git metadata/index race during concurrent source changes.
-- Polymarket status is based on committed HEAD artifacts, not its previously recorded dirty working tree. It does not claim that the worktree is clean or that the README describes current runtime.
-- No engine currently has verified runtime, market, order, fill, performance or outcome feeds. These remain absent and explicitly `UNKNOWN`.
-- No M040+ work has been authorized or begun. Any next mission requires fresh owner authorization.
+- The pre-existing Futures adapter retains the documented small Git metadata/index race during concurrent source changes.
+- The M040 report adapter performs path and metadata checks around capture but cannot atomically exclude a hostile concurrent replacement of a path ancestor on the local filesystem.
+- No eligible run metrics, trade-event instances, performance, market, order, fill, or outcome feeds are connected; these remain unavailable/unknown by design.
+- Browser zoom at 125% and live browser fault injection of report `BLOCKED`/`ERROR` states remain unverified.
+- QO-M050+ has not been started and requires fresh owner authorization.

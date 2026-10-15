@@ -19,6 +19,25 @@ Source snapshot checked at `2026-10-15T22:09:14.705Z` (2026-10-16 05:09:14.705 +
 
 ## Safety handoff
 
-- No source engine repository was modified or executed. No credentials, wallet data, protected outcomes, runtime logs, external market data, or restricted datasets were accessed. No order endpoint, collector, repair, campaign promotion, external publish, or M040+ mission was activated.
+- No source engine repository was modified or executed. No credentials, wallet data, protected outcomes, runtime logs, external market data, or restricted datasets were accessed. No order endpoint, collector, repair, campaign promotion, external publish, or QO-M050+ mission was activated.
 - The app's global status API is read-only, dynamic, and `no-store`; only `GET` is implemented. The source adapters call Git with fixed arguments and sanitized Git environment settings; they do not write into the source repositories.
-- The current project-local `missionctl` runtime is stored under campaign ID `QO-FOUNDATION-001`; its schema is hardcoded to that campaign. The M030 owner receipt is recorded there without changing or relabeling M000–M020 history. The separately authorized scope for this execution is `QO-GLOBAL-MONITORING-001 / QO-M030` only.
+- The current project-local `missionctl` runtime is stored under campaign ID `QO-FOUNDATION-001`; its schema is hardcoded to that campaign. Separate M030 and M040 receipts are recorded there without changing the default campaign authorization or relabeling earlier mission history. The active scope is the owner-authorized `QO-ANALYTICS-REPORTING-001 / QO-M040` only.
+
+## QO-M040 analytics, journal, and local reports
+
+QO-M040 adds derived workspaces over the accepted M030 status and a fixed set of Observatory-local documents. It adds no trading-source adapter and does not change the source evidence snapshot above.
+
+| Project | Analytics and journal eligibility | Interpretation |
+|---|---|---|
+| Futures | Metrics `UNKNOWN`; journal `EMPTY`. | The approved workflow document is not a metric-bearing run or trade-event instance. |
+| Polymarket | Metrics `UNKNOWN`; journal `EMPTY`. | README/schema evidence is not a run or event instance. |
+| OV1 Options | Metrics `UNKNOWN`; journal `EMPTY`. | No approved source identity or research read surface is known. |
+
+- `qo.analytics-workspace.v1` requires empty metrics, series and comparisons until eligible run records exist. No zero PnL, return, drawdown, win rate, or synthetic chart is supplied.
+- `qo.journal-workspace.v1` has no event rows. `EMPTY` describes the Observatory's connected journal only and does not establish that an engine had no trades.
+- The report registry reads only `missions/QO-M000/MISSION_REPORT.md` through `missions/QO-M030/MISSION_REPORT.md`, `docs/PROJECT_STATUS.md`, and `docs/INTEGRATION_MATRIX.md` inside this Observatory checkout. It returns file SHA-256 and report-declared mission status separately; its source timestamps remain `null`.
+- `GET /api/reporting-workspace` is dynamic and `no-store`. Downloads require a fixed report ID plus the digest shown in the index; if local bytes change, the endpoint returns `409 REPORT_CHANGED`. It never accepts a path or a source-repository selector.
+- `public/m040/report-archive-cover.png` is decorative UI artwork explicitly captioned `UI ART · NOT EVIDENCE`; it is not a source artifact.
+- No external trading repository was opened directly for M040. The browser's existing M030 status fetch remained read-only against its already approved sources. No engine was executed and no market collection, orders, outcomes, credentials, or protected datasets were accessed.
+- The M020 Futures Git metadata/index race remains. The M040 local report adapter rechecks path and file metadata around reads, but a hostile concurrent replacement of a path ancestor cannot be atomically excluded by these local filesystem checks.
+- The M040 owner receipt and lifecycle are recorded by the metadata-only `missionctl` under its existing hardcoded `QO-FOUNDATION-001` runtime. The separate authorized task is `QO-ANALYTICS-REPORTING-001 / QO-M040` only; QO-M050+ is not authorized.
