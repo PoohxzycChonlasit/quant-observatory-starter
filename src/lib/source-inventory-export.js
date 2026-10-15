@@ -1,4 +1,4 @@
-import { validateWorkflowResponse } from "./futures-workflow-contract.js";
+import { validateGlobalMonitorResponse } from "./global-monitor-contract.js";
 
 /** @param {unknown} value */
 function isCanonicalUtc(value) {
@@ -14,24 +14,22 @@ function isCanonicalUtc(value) {
  * @param {object} input
  * @param {string} input.exportedAt
  * @param {string} input.selectedProject
- * @param {unknown[]} input.sources
- * @param {unknown} input.workflowEvidence
+ * @param {unknown} input.monitorEvidence
  */
-export function buildSourceInventoryExport({ exportedAt, selectedProject, sources, workflowEvidence }) {
+export function buildSourceInventoryExport({ exportedAt, selectedProject, monitorEvidence }) {
   if (!isCanonicalUtc(exportedAt)) {
     throw new TypeError("Export timestamp must be canonical UTC.");
   }
-  if (typeof selectedProject !== "string" || !Array.isArray(sources)) {
+  if (!new Set(["all", "futures", "polymarket", "ov1"]).has(selectedProject)) {
     throw new TypeError("Export selection is invalid.");
   }
-  const validatedWorkflowEvidence = validateWorkflowResponse(workflowEvidence);
+  const validatedMonitorEvidence = validateGlobalMonitorResponse(monitorEvidence);
   return {
-    format: "quant-observatory-source-inventory-v2",
+    format: "quant-observatory-source-inventory-v3",
     exportedAt,
-    evidenceCheckedAt: validatedWorkflowEvidence.observation?.observed_at_utc ?? null,
+    evidenceCheckedAt: validatedMonitorEvidence.checked_at_utc,
     selectedProject,
-    note: "Repository and governance-document evidence only. Workflow status is a source-document claim. No runtime, market, order, fill, or performance data is included.",
-    workflowEvidence: validatedWorkflowEvidence,
-    sources,
+    note: "Source-document and schema-contract evidence only. Research/run status, freshness, and runtime stay separate. No runtime, market, order, fill, or performance data is included.",
+    monitorEvidence: validatedMonitorEvidence,
   };
 }

@@ -18,6 +18,7 @@ import {
   WorkflowContractError,
 } from "../src/lib/futures-workflow-contract.js";
 import { buildSourceInventoryExport } from "../src/lib/source-inventory-export.js";
+import { createGlobalMonitorResponse } from "../src/lib/global-monitor-contract.js";
 
 const validText = [
   "# Current Loop",
@@ -51,6 +52,51 @@ function validObservation(overrides = {}) {
 
 function contractErrorCode(action) {
   assert.throws(action, (error) => error instanceof WorkflowContractError);
+}
+
+function globalEvidenceForWorkflow(workflowEvidence) {
+  const observation = workflowEvidence.observation;
+  const futures = {
+    project_id: "futures",
+    status: workflowEvidence.status,
+    source_validation_status: observation ? "VERIFIED" : workflowEvidence.status,
+    documented_project_state: "UNKNOWN",
+    workflow_state: observation?.workflow_state ?? "UNKNOWN",
+    workflow_task_id: observation?.task_id ?? null,
+    research_status: "UNKNOWN",
+    freshness_status: observation?.freshness_status ?? "UNKNOWN",
+    runtime_status: observation?.runtime_status ?? "UNKNOWN",
+    source_timestamp_utc: observation?.source_timestamp_utc ?? null,
+    observed_at_utc: observation?.observed_at_utc ?? null,
+    repository: observation ? {
+      source_id: observation.source_project,
+      branch: observation.source_branch,
+      head: observation.source_repo_sha,
+    } : null,
+    evidence_refs: observation ? [{
+      role: "workflow_status",
+      path: observation.source_artifact_path,
+      sha256: observation.source_artifact_sha256,
+    }] : [],
+    reason_code: workflowEvidence.reason_code,
+  };
+  const unknownProject = (project_id) => ({
+    project_id,
+    status: "UNKNOWN",
+    source_validation_status: "UNKNOWN",
+    documented_project_state: "UNKNOWN",
+    workflow_state: "UNKNOWN",
+    workflow_task_id: null,
+    research_status: "UNKNOWN",
+    freshness_status: "UNKNOWN",
+    runtime_status: "UNKNOWN",
+    source_timestamp_utc: null,
+    observed_at_utc: null,
+    repository: null,
+    evidence_refs: [],
+    reason_code: "SOURCE_IDENTITY_UNKNOWN",
+  });
+  return createGlobalMonitorResponse([futures, unknownProject("polymarket"), unknownProject("ov1")], observedAt);
 }
 
 test("valid CURRENT_LOOP identity and state fields parse without copying other content", () => {
@@ -131,7 +177,7 @@ test("stale, unknown, and blocked states remain distinct in the response contrac
   assert.equal(createWorkflowFailureResponse("BLOCKED", "SOURCE_SUBMODULES_PRESENT").reason_code, "SOURCE_SUBMODULES_PRESENT");
 });
 
-test("export round-trips the verified observation and its explicit UNKNOWN freshness", () => {
+test("global export round-trips the verified Futures workflow and explicit UNKNOWN freshness", () => {
   const workflowEvidence = validateWorkflowResponse({
     schema_version: "qo.workflow-status-response.v1",
     status: "VERIFIED",
@@ -141,30 +187,30 @@ test("export round-trips the verified observation and its explicit UNKNOWN fresh
   const payload = buildSourceInventoryExport({
     exportedAt: observedAt,
     selectedProject: "futures",
-    sources: [{ id: "futures", runtime: "UNKNOWN" }],
-    workflowEvidence,
+    monitorEvidence: globalEvidenceForWorkflow(workflowEvidence),
   });
   const roundTrip = JSON.parse(JSON.stringify(payload));
-  assert.equal(roundTrip.format, "quant-observatory-source-inventory-v2");
+  assert.equal(roundTrip.format, "quant-observatory-source-inventory-v3");
   assert.equal(roundTrip.evidenceCheckedAt, observedAt);
-  assert.equal(validateWorkflowResponse(roundTrip.workflowEvidence).observation.freshness_status, "UNKNOWN");
+  assert.equal(roundTrip.monitorEvidence.projects[0].workflow_state, "CLOSED");
+  assert.equal(roundTrip.monitorEvidence.projects[0].freshness_status, "UNKNOWN");
+  assert.equal(roundTrip.monitorEvidence.projects[0].runtime_status, "UNKNOWN");
   assert.match(roundTrip.note, /No runtime, market, order, fill, or performance data/);
 });
 
-test("export preserves an unavailable source as UNKNOWN with no fabricated observation time", () => {
+test("global export preserves an unavailable Futures source as UNKNOWN with no fabricated observation time", () => {
   const payload = buildSourceInventoryExport({
     exportedAt: observedAt,
     selectedProject: "all",
-    sources: [],
-    workflowEvidence: createWorkflowFailureResponse("UNKNOWN", "SOURCE_NOT_FOUND"),
+    monitorEvidence: globalEvidenceForWorkflow(createWorkflowFailureResponse("UNKNOWN", "SOURCE_NOT_FOUND")),
   });
-  assert.equal(payload.evidenceCheckedAt, null);
-  assert.equal(payload.workflowEvidence.observation, null);
+  assert.equal(payload.evidenceCheckedAt, observedAt);
+  assert.equal(payload.monitorEvidence.projects[0].observed_at_utc, null);
+  assert.equal(payload.monitorEvidence.projects[0].status, "UNKNOWN");
   assert.throws(() => buildSourceInventoryExport({
     exportedAt: "2026-99-16T04:00:00.000Z",
     selectedProject: "all",
-    sources: [],
-    workflowEvidence: createWorkflowFailureResponse("UNKNOWN", "SOURCE_NOT_FOUND"),
+    monitorEvidence: globalEvidenceForWorkflow(createWorkflowFailureResponse("UNKNOWN", "SOURCE_NOT_FOUND")),
   }), /canonical UTC/);
 });
 

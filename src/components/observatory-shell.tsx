@@ -10,9 +10,10 @@ import {
   type ReactNode,
 } from "react";
 import {
-  createWorkflowFailureResponse,
-  validateWorkflowResponse,
-} from "@/lib/futures-workflow-contract.js";
+  createGlobalMonitorErrorResponse,
+  validateEngineMonitorStatus,
+  validateGlobalMonitorResponse,
+} from "@/lib/global-monitor-contract.js";
 import { buildSourceInventoryExport } from "@/lib/source-inventory-export.js";
 import {
   LOCKED_PALETTES,
@@ -38,28 +39,21 @@ type SectionId =
 type LedgerTab = "sources" | "runs" | "incidents";
 type WorkspaceTab = "chart" | "evidence";
 type ChartPalette = { up: string; down: string; polymarket: string; options: string };
-type WorkflowStatusResponse = ReturnType<typeof validateWorkflowResponse>;
-type WorkflowReadState = { status: "loading" } | { status: "ready"; response: WorkflowStatusResponse };
+type GlobalMonitorResponse = ReturnType<typeof validateGlobalMonitorResponse>;
+type EngineMonitorStatus = ReturnType<typeof validateEngineMonitorStatus>;
+type GlobalMonitorReadState = { status: "loading" } | { status: "ready"; response: GlobalMonitorResponse } | { status: "error" };
 
 type SourceRecord = {
   id: ProjectId;
   name: string;
   shortName: string;
   marker: string;
-  integration: string;
-  runtime: string;
-  repository: string;
-  head: string;
-  evidence: string;
-  evidenceHash: string;
-  checked: string;
-  summary: string;
+  scope: string;
 };
 
 const STORAGE_THEME = "qo-theme";
 const STORAGE_PALETTE = "qo-chart-palettes";
 const PREFERENCE_EVENT = "qo-preferences-update";
-const REVIEWED_AT = "2026-10-16";
 const preferenceStore = createPreferenceStore(
   () => window.localStorage,
   () => window.dispatchEvent(new Event(PREFERENCE_EVENT)),
@@ -91,47 +85,41 @@ const SOURCES: SourceRecord[] = [
     name: "Adaptive Multi-Regime Crypto Futures",
     shortName: "Futures",
     marker: "F",
-    integration: "GOVERNANCE ONLY",
-    runtime: "UNKNOWN",
-    repository: "C:/w/mainlean · main",
-    head: "594f0486e52a74676a0e1b8b7f8a6475697c999b",
-    evidence: "docs/ai_os/CURRENT_LOOP.md · workflow status only",
-    evidenceHash: "CE7A6B7235A2867B303F11398A13B3F8A691A9445421C65123DE4A157FE0A2B7",
-    checked: REVIEWED_AT,
-    summary:
-      "A current-loop document records workflow closure. The older linked report still says IN_PROGRESS and remote_verified=false. No runtime, market, or outcome data was accessed.",
+    scope: "Governance document only",
   },
   {
     id: "polymarket",
     name: "Polymarket EV Inventory Engine",
     shortName: "Polymarket",
     marker: "P",
-    integration: "SCHEMAS ONLY",
-    runtime: "UNKNOWN",
-    repository: "C:/quant/Polymarket-EV-Inventory-Engine · main",
-    head: "d8e3d7bb17ec776b3e0ecccca35604d2c4a66d3e",
-    evidence: "run_manifest and event schemas · no data instance",
-    evidenceHash: "29924A25967E1668CFE41C4690C3950EA3FDF420E3E6AFF1E72FE1AAB363EFB8",
-    checked: REVIEWED_AT,
-    summary:
-      "The V2 repository and schema candidates were identified. No run or event instance was inspected; the external runtime data workspace remains unopened.",
+    scope: "README and schemas only",
   },
   {
     id: "ov1",
     name: "OV1 Adaptive Volatility Quant",
     shortName: "OV1 Options",
     marker: "O",
-    integration: "NOT LOCATED",
-    runtime: "UNKNOWN",
-    repository: "Repository identity UNKNOWN",
-    head: "UNKNOWN",
-    evidence: "No matching repository root found in bounded search",
-    evidenceHash: "UNKNOWN",
-    checked: REVIEWED_AT,
-    summary:
-      "The bounded repository search did not establish an OV1 source location. No source repository or runtime was accessed.",
+    scope: "No verified source identity",
   },
 ];
+
+const MONITOR_REASON_COPY: Record<string, string> = {
+  NO_APPROVED_STATUS_ARTIFACT: "README and schema contracts are verified. No approved current workflow or research status artifact was read.",
+  SOURCE_IDENTITY_UNKNOWN: "No approved OV1 repository identity or read surface is recorded in the current source inventory.",
+  SOURCE_NOT_FOUND: "The approved source root is unavailable. No status claim is returned.",
+  SOURCE_UNAVAILABLE: "The source could not be read safely. No status claim is returned.",
+  SOURCE_UNSAFE: "The source path failed its fixed-root safety check.",
+  SOURCE_NOT_CLEAN: "The Futures worktree is not clean; its status evidence is blocked.",
+  SOURCE_IDENTITY_INVALID: "Repository identity, branch, or revision did not match the approved source contract.",
+  SOURCE_UNTRACKED: "An approved evidence file is not present in the committed source tree.",
+  SOURCE_TOO_LARGE: "An approved evidence file exceeded the read limit.",
+  SOURCE_CHANGED: "Source revision or evidence bytes changed during verification.",
+  SOURCE_SUBMODULES_PRESENT: "The Futures repository contains indexed submodules; nested worktrees were not inspected.",
+  ARTIFACT_INVALID: "An approved source artifact did not match its documented contract.",
+  GIT_UNAVAILABLE: "Git verification could not run.",
+  ADAPTER_ERROR: "The source adapter failed. No status claim is returned.",
+  ROUTE_ERROR: "The global status route failed. No source status is inferred.",
+};
 
 const NAV_ITEMS: { id: SectionId; label: string; icon: string }[] = [
   { id: "overview", label: "Overview", icon: "▦" },
@@ -212,8 +200,21 @@ const EMPTY_MESSAGES: Partial<Record<SectionId, { title: string; body: string }>
   },
 };
 
-function StatusLabel({ children, tone = "unknown" }: { children: ReactNode; tone?: "unknown" | "muted" | "verified" | "stale" | "blocked" }) {
+function StatusLabel({ children, tone = "unknown" }: { children: ReactNode; tone?: "unknown" | "muted" | "verified" | "stale" | "blocked" | "error" }) {
   return <span className={`status-label status-${tone}`}>{children}</span>;
+}
+
+function statusTone(status: string | undefined): "unknown" | "verified" | "stale" | "blocked" | "error" {
+  if (status === "VERIFIED") return "verified";
+  if (status === "STALE") return "stale";
+  if (status === "ERROR") return "error";
+  if (status === "BLOCKED") return "blocked";
+  return "unknown";
+}
+
+function formatMonitorTimestamp(value: string | null | undefined) {
+  if (!value) return "NOT OBSERVED";
+  return `${value.replace("T", " ").replace(/\.\d{3}Z$/, "Z")} · UTC`;
 }
 
 function SourceIcon({ source }: { source: SourceRecord }) {
@@ -241,27 +242,22 @@ export default function ObservatoryShell() {
   const [searchQuery, setSearchQuery] = useState("");
   const [ledgerTab, setLedgerTab] = useState<LedgerTab>("sources");
   const [workspaceTab, setWorkspaceTab] = useState<WorkspaceTab>("chart");
-  const [workflowRead, setWorkflowRead] = useState<WorkflowReadState>({ status: "loading" });
+  const [monitorRead, setMonitorRead] = useState<GlobalMonitorReadState>({ status: "loading" });
   const searchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     let active = true;
-    fetch("/api/futures/workflow-status", { cache: "no-store" })
+    fetch("/api/global-status", { cache: "no-store" })
       .then((response) => {
-        if (!response.ok) throw new Error("Workflow status route unavailable.");
+        if (!response.ok) throw new Error("Global status route unavailable.");
         return response.json();
       })
-      .then((payload: unknown) => validateWorkflowResponse(payload))
+      .then((payload: unknown) => validateGlobalMonitorResponse(payload))
       .then((response) => {
-        if (active) setWorkflowRead({ status: "ready", response });
+        if (active) setMonitorRead({ status: "ready", response });
       })
       .catch(() => {
-        if (active) {
-          setWorkflowRead({
-            status: "ready",
-            response: createWorkflowFailureResponse("UNKNOWN", "SOURCE_UNAVAILABLE"),
-          });
-        }
+        if (active) setMonitorRead({ status: "error" });
       });
     return () => { active = false; };
   }, []);
@@ -294,18 +290,67 @@ export default function ObservatoryShell() {
     "--series-options": currentPalette.options,
   } as CSSProperties;
 
+  const monitorByProject = useMemo(() => {
+    if (monitorRead.status !== "ready") return null;
+    return Object.fromEntries(monitorRead.response.projects.map((project) => [project.project_id, project])) as Record<ProjectId, EngineMonitorStatus>;
+  }, [monitorRead]);
+
   const visibleSources = useMemo(() => {
     const query = searchQuery.trim().toLocaleLowerCase();
     return SOURCES.filter((source) => projectFilter === "all" || source.id === projectFilter).filter((source) => {
       if (!query) return true;
-      return [source.name, source.shortName, source.integration, source.repository, source.head, source.evidence, source.summary]
+      const monitor = monitorByProject?.[source.id];
+      return [
+        source.name,
+        source.shortName,
+        source.scope,
+        monitor?.status,
+        monitor?.source_validation_status,
+        monitor?.workflow_state,
+        monitor?.research_status,
+        monitor?.freshness_status,
+        monitor?.runtime_status,
+        monitor?.repository?.head,
+        monitor?.reason_code,
+        ...(monitor?.evidence_refs.map((evidence) => `${evidence.path} ${evidence.sha256}`) ?? []),
+      ]
         .join(" ")
         .toLocaleLowerCase()
         .includes(query);
     });
-  }, [projectFilter, searchQuery]);
+  }, [monitorByProject, projectFilter, searchQuery]);
 
   const selectedSource = projectFilter === "all" ? null : SOURCES.find((source) => source.id === projectFilter) ?? null;
+
+  function projectStatus(projectId: ProjectId) {
+    return monitorByProject?.[projectId] ?? null;
+  }
+
+  function displayedProjectStatus(projectId: ProjectId) {
+    if (monitorRead.status === "loading") return "CHECKING";
+    if (monitorRead.status === "error") return "UNKNOWN";
+    return projectStatus(projectId)?.status ?? "UNKNOWN";
+  }
+
+  function displayedSourceValidation(projectId: ProjectId) {
+    if (monitorRead.status === "loading") return "CHECKING";
+    if (monitorRead.status === "error") return "UNKNOWN";
+    return projectStatus(projectId)?.source_validation_status ?? "UNKNOWN";
+  }
+
+  function projectEvidenceSummary(record: EngineMonitorStatus | null) {
+    if (monitorRead.status === "loading") return "Checking fixed read-only source paths.";
+    if (monitorRead.status === "error") return "Global status request failed; no source state is inferred.";
+    if (record?.reason_code) return MONITOR_REASON_COPY[record.reason_code] ?? "Source status is not established.";
+    if (record?.project_id === "futures") return "Verified workflow document only. It does not establish the older report, research gates, runtime, market state, or outcomes.";
+    return "Verified source artifacts are available; no workflow or research status is established.";
+  }
+
+  function projectScopeLabel(source: SourceRecord) {
+    if (source.id === "futures") return "Workflow document";
+    if (source.id === "polymarket") return "README + schema contracts";
+    return "Source identity unknown";
+  }
 
   function changeTheme(nextTheme: ThemeMode) {
     writePreference(STORAGE_THEME, nextTheme);
@@ -324,14 +369,13 @@ export default function ObservatoryShell() {
   }
 
   function exportSourceSnapshot() {
-    const workflowEvidence = workflowRead.status === "ready"
-      ? workflowRead.response
-      : createWorkflowFailureResponse("UNKNOWN", "SOURCE_UNAVAILABLE");
+    const monitorEvidence = monitorRead.status === "ready"
+      ? monitorRead.response
+      : createGlobalMonitorErrorResponse();
     const payload = buildSourceInventoryExport({
       exportedAt: new Date().toISOString(),
       selectedProject: projectFilter,
-      sources: SOURCES.filter((source) => projectFilter === "all" || source.id === projectFilter),
-      workflowEvidence,
+      monitorEvidence,
     });
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
@@ -342,55 +386,26 @@ export default function ObservatoryShell() {
     URL.revokeObjectURL(url);
   }
 
-  function renderWorkflowEvidence() {
-    const response = workflowRead.status === "ready" ? workflowRead.response : null;
-    const observation = response?.observation ?? null;
-    const status = response?.status ?? "UNKNOWN";
-    const tone = status === "VERIFIED" ? "verified" : status === "STALE" ? "stale" : status === "BLOCKED" ? "blocked" : "unknown";
+  function renderGlobalStatusNotice() {
+    const response = monitorRead.status === "ready" ? monitorRead.response : null;
+    const checkedAt = response?.checked_at_utc ?? null;
+    const verifiedWorkflows = response?.projects.filter((project) => project.workflow_state !== "UNKNOWN").length ?? 0;
+    const researchRecords = response?.projects.filter((project) => project.research_status !== "UNKNOWN").length ?? 0;
     return (
-      <section className="panel workflow-evidence-panel" aria-labelledby="workflow-evidence-title">
-        <div className="panel-heading">
-          <div><p className="eyebrow">FUTURES · GOVERNANCE ONLY</p><h2 id="workflow-evidence-title">Workflow evidence</h2></div>
-          <StatusLabel tone={workflowRead.status === "loading" ? "unknown" : tone}>
-            {workflowRead.status === "loading" ? "CHECKING SOURCE" : status}
-          </StatusLabel>
-        </div>
-        <span className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">
-          {workflowRead.status === "loading"
-            ? "Checking the approved Futures workflow document."
-            : status === "VERIFIED"
-              ? `Source document verification complete. It records ${observation?.workflow_state ?? "an unknown state"}; freshness and runtime remain unknown.`
-              : status === "STALE"
-                ? "The source document is stale. It does not establish current workflow state."
-                : status === "BLOCKED"
-                  ? "Source verification is blocked. No workflow claim is displayed."
-                  : "Workflow state is unknown. No verified source record is available."}
-        </span>
-        {workflowRead.status === "loading" ? (
-          <p className="workflow-empty" role="status">Checking the allowlisted committed source record. Runtime remains UNKNOWN.</p>
-        ) : observation ? (
-          <>
-            <p className="workflow-lead">{status === "STALE" ? "The stale source document records workflow state " : "The validated source document records workflow state "}<strong>{observation.workflow_state}</strong> for <span className="mono-value">{observation.task_id}</span>.</p>
-            <dl className="evidence-list workflow-evidence-list">
-              <div><dt>Source</dt><dd>Adaptive Futures · main</dd></div>
-              <div><dt>Repository HEAD</dt><dd className="mono-value">{observation.source_repo_sha}</dd></div>
-              <div><dt>Artifact</dt><dd className="mono-value">{observation.source_artifact_path}</dd></div>
-              <div><dt>Artifact SHA-256</dt><dd className="mono-value">{observation.source_artifact_sha256}</dd></div>
-              <div><dt>Source time</dt><dd className="mono-value">{observation.source_timestamp_utc ?? "UNKNOWN · not present in source record"}</dd></div>
-              <div><dt>Observed</dt><dd className="mono-value">{observation.observed_at_utc}</dd></div>
-              <div><dt>Ingested</dt><dd className="mono-value">{observation.ingested_at_utc}</dd></div>
-              <div><dt>Freshness</dt><dd><StatusLabel>{observation.freshness_status}</StatusLabel></dd></div>
-              <div><dt>Runtime</dt><dd><StatusLabel>{observation.runtime_status}</StatusLabel></dd></div>
-            </dl>
-            <p className="workflow-caveat">{status === "STALE" ? "This stale record does not establish current workflow state. " : "This verifies only the state recorded in this committed governance document. "}M000 notes the older linked report remains IN_PROGRESS / remote_verified=false; its deliverables are UNVERIFIED. Runtime, market activity, and trading outcomes remain UNKNOWN.</p>
-          </>
+      <div className={`global-monitor-notice ${monitorRead.status === "error" ? "notice-error" : ""}`} role="status" aria-live="polite" aria-atomic="true">
+        <span className="square-marker" aria-hidden="true" />
+        {monitorRead.status === "loading" ? (
+          <p>Checking fixed read-only sources. No runtime, market, or outcome data is loaded.</p>
+        ) : monitorRead.status === "error" ? (
+          <p><StatusLabel tone="error">ERROR</StatusLabel> <strong>Global monitor unavailable.</strong> The request failed; per-engine source state remains UNKNOWN.</p>
         ) : (
-          <div className="workflow-empty" role="status">
-            <strong>{status === "BLOCKED" ? "Source verification is blocked" : status === "STALE" ? "Source record is stale" : "Workflow state is unknown"}</strong>
-            <p>{status === "BLOCKED" ? "The source failed validation; no workflow claim is displayed." : "No current workflow claim is displayed without a valid source record."} Runtime and trading outcomes remain UNKNOWN.</p>
-          </div>
+          <p>
+            Observatory check <time dateTime={checkedAt ?? undefined}>{formatMonitorTimestamp(checkedAt)}</time> ·
+            {` ${verifiedWorkflows} workflow record${verifiedWorkflows === 1 ? "" : "s"} and ${researchRecords} research status record${researchRecords === 1 ? "" : "s"}. `}
+            Source freshness and runtime remain separate; UNKNOWN is preserved where evidence is absent.
+          </p>
         )}
-      </section>
+      </div>
     );
   }
 
@@ -403,7 +418,7 @@ export default function ObservatoryShell() {
               <p className="eyebrow">READ-ONLY WORKSPACE</p>
               <h2>{selectedSource ? selectedSource.shortName : "Research canvas"}</h2>
             </div>
-            <span className="source-stamp">INVENTORY CHECKED · {REVIEWED_AT}</span>
+            <span className="source-stamp">OBSERVATORY · {monitorRead.status === "ready" ? formatMonitorTimestamp(monitorRead.response.checked_at_utc) : monitorRead.status === "loading" ? "CHECKING" : "ERROR"}</span>
           </div>
           <div className="chart-toolbar">
             <div className="segmented-control" role="group" aria-label="Workspace view">
@@ -434,8 +449,8 @@ export default function ObservatoryShell() {
               {visibleSources.map((source) => (
                 <button key={source.id} type="button" className="evidence-map-row" onClick={() => setProjectFilter(source.id)}>
                   <SourceIcon source={source} />
-                  <span className="evidence-map-copy"><strong>{source.name}</strong><small>{source.evidence}</small></span>
-                  <StatusLabel>{source.runtime}</StatusLabel>
+                  <span className="evidence-map-copy"><strong>{source.name}</strong><small>{projectScopeLabel(source)} · workflow {projectStatus(source.id)?.workflow_state ?? "UNKNOWN"} · research {projectStatus(source.id)?.research_status ?? "UNKNOWN"}</small></span>
+                  <StatusLabel tone={statusTone(displayedProjectStatus(source.id))}>{displayedProjectStatus(source.id)}</StatusLabel>
                 </button>
               ))}
               {visibleSources.length === 0 && <p className="table-empty">No source records match this search.</p>}
@@ -446,29 +461,55 @@ export default function ObservatoryShell() {
         <aside className="panel inspector-panel" aria-label="Selected source evidence">
           <div className="panel-heading compact-heading">
             <div><p className="eyebrow">SOURCE INSPECTOR</p><h2>{selectedSource ? selectedSource.shortName : "All engines"}</h2></div>
-            <StatusLabel>UNKNOWN</StatusLabel>
+            <StatusLabel tone={selectedSource ? statusTone(displayedProjectStatus(selectedSource.id)) : "unknown"}>
+              {selectedSource ? displayedProjectStatus(selectedSource.id) : "3 PROJECTS"}
+            </StatusLabel>
           </div>
           {selectedSource ? (
-            <>
-              <p className="inspector-summary">{selectedSource.summary}</p>
-              <dl className="evidence-list">
-                <div><dt>Integration</dt><dd>{selectedSource.integration}</dd></div>
-                <div><dt>Runtime</dt><dd><StatusLabel>{selectedSource.runtime}</StatusLabel></dd></div>
-                <div><dt>Repository</dt><dd className="mono-value">{selectedSource.repository}</dd></div>
-                <div><dt>HEAD</dt><dd className="mono-value">{selectedSource.head}</dd></div>
-                <div><dt>Evidence</dt><dd>{selectedSource.evidence}</dd></div>
-                <div><dt>Evidence SHA-256</dt><dd className="mono-value">{selectedSource.evidenceHash}</dd></div>
-                <div><dt>Checked</dt><dd>{selectedSource.checked}</dd></div>
-              </dl>
-            </>
+            (() => {
+              const monitor = projectStatus(selectedSource.id);
+              const displayedStatus = displayedProjectStatus(selectedSource.id);
+              const repository = monitor?.repository;
+              return (
+                <>
+                  <p className="inspector-summary">{projectEvidenceSummary(monitor)}</p>
+                  <dl className="evidence-list">
+                    <div><dt>Scope</dt><dd>{selectedSource.scope}</dd></div>
+                    <div><dt>Overall status</dt><dd><StatusLabel tone={statusTone(displayedStatus)}>{displayedStatus}</StatusLabel></dd></div>
+                    <div><dt>Source integrity</dt><dd><StatusLabel tone={statusTone(displayedSourceValidation(selectedSource.id))}>{displayedSourceValidation(selectedSource.id)}</StatusLabel></dd></div>
+                    <div><dt>Documented state</dt><dd>{monitor?.documented_project_state ?? "UNKNOWN"}</dd></div>
+                    <div><dt>Workflow</dt><dd>{monitor?.workflow_state ?? "UNKNOWN"}</dd></div>
+                    <div><dt>Workflow task</dt><dd className="mono-value">{monitor?.workflow_task_id ?? "NOT AVAILABLE"}</dd></div>
+                    <div><dt>Research</dt><dd>{monitor?.research_status ?? "UNKNOWN"}</dd></div>
+                    <div><dt>Source freshness</dt><dd><StatusLabel tone={statusTone(monitor?.freshness_status)}>{monitor?.freshness_status ?? "UNKNOWN"}</StatusLabel></dd></div>
+                    <div><dt>Runtime</dt><dd><StatusLabel>{monitor?.runtime_status ?? "UNKNOWN"}</StatusLabel></dd></div>
+                    <div><dt>Source time</dt><dd className="mono-value">{monitor?.source_timestamp_utc ?? (monitor?.project_id === "ov1" ? "UNKNOWN · no approved source" : monitor ? "UNKNOWN · absent from approved artifact" : "UNKNOWN · source not observed")}</dd></div>
+                    <div><dt>Repository</dt><dd className="mono-value">{repository ? `${repository.source_id} · ${repository.branch}` : "UNKNOWN"}</dd></div>
+                    <div><dt>Repository HEAD</dt><dd className="mono-value">{repository?.head ?? "UNKNOWN"}</dd></div>
+                    <div><dt>Observed by app</dt><dd className="mono-value">{formatMonitorTimestamp(monitor?.observed_at_utc)}</dd></div>
+                    <div><dt>Blocker</dt><dd>{monitorRead.status === "error" ? projectEvidenceSummary(monitor) : monitor?.reason_code ? projectEvidenceSummary(monitor) : "No blocker recorded for this verified workflow claim."}</dd></div>
+                  </dl>
+                  <div className="evidence-ref-list">
+                    <p className="eyebrow">VERIFIED SOURCE REFERENCES</p>
+                    {monitor?.evidence_refs.length ? monitor.evidence_refs.map((reference) => (
+                      <div key={reference.path} className="evidence-ref-row">
+                        <span>{reference.role}</span>
+                        <code>{reference.path}</code>
+                        <code>{reference.sha256}</code>
+                      </div>
+                    )) : <p className="evidence-ref-empty">No verified source artifact reference is available.</p>}
+                  </div>
+                </>
+              );
+            })()
           ) : (
             <>
-              <p className="inspector-summary">No engine has a verified runtime data connection in this Observatory snapshot.</p>
-              <div className="connection-count"><strong>0</strong><span>verified data feeds</span></div>
-              <p className="inspector-note">M000 verified repository and document evidence only. It did not verify runtime health or trading results.</p>
+              <p className="inspector-summary">Three projects are listed. Select one to inspect source evidence, workflow/research status, freshness, runtime, and blockers separately.</p>
+              <div className="connection-count"><strong>0</strong><span>verified runtime feeds</span></div>
+              <p className="inspector-note">Repository and schema evidence is not runtime or research evidence. No market data, performance, orders, fills, or outcomes are loaded.</p>
             </>
           )}
-          <div className="inspector-footer"><span className="square-marker" aria-hidden="true" /> M000 SOURCE INVENTORY · {REVIEWED_AT}</div>
+          <div className="inspector-footer"><span className="square-marker" aria-hidden="true" /> OBSERVATORY CHECK · {monitorRead.status === "ready" ? formatMonitorTimestamp(monitorRead.response.checked_at_utc) : monitorRead.status === "loading" ? "CHECKING" : "ERROR"}</div>
         </aside>
       </section>
     );
@@ -488,18 +529,25 @@ export default function ObservatoryShell() {
         {ledgerTab === "sources" ? (
           <div className="table-scroll">
             <table>
-              <thead><tr><th>Project</th><th>Integration surface</th><th>Repository / identity</th><th>Runtime</th><th>Checked</th></tr></thead>
+              <thead><tr><th>Project</th><th>Source evidence</th><th>Workflow</th><th>Research</th><th>Freshness</th><th>Runtime</th><th>App observation</th></tr></thead>
               <tbody>
                 {visibleSources.map((source) => (
-                  <tr key={source.id} className={projectFilter === source.id ? "selected-row" : ""}>
-                    <td><button type="button" className="project-link" onClick={() => setProjectFilter(source.id)}><SourceIcon source={source} /><span>{source.shortName}<small>{source.name}</small></span></button></td>
-                    <td><span className="table-emphasis">{source.integration}</span><small className="cell-subtext">{source.evidence}</small></td>
-                    <td><span className="mono-value">{source.repository}</span><small className="cell-subtext">{source.head}</small></td>
-                    <td><StatusLabel>{source.runtime}</StatusLabel></td>
-                    <td className="date-cell">{source.checked}</td>
-                  </tr>
+                  (() => {
+                    const monitor = projectStatus(source.id);
+                    return (
+                      <tr key={source.id} className={projectFilter === source.id ? "selected-row" : ""}>
+                        <td><button type="button" className="project-link" onClick={() => setProjectFilter(source.id)}><SourceIcon source={source} /><span>{source.shortName}<small>{source.name}</small></span></button></td>
+                        <td><StatusLabel tone={statusTone(displayedSourceValidation(source.id))}>{displayedSourceValidation(source.id)}</StatusLabel><small className="cell-subtext">{monitor?.evidence_refs.length ?? 0} committed reference{monitor?.evidence_refs.length === 1 ? "" : "s"}</small></td>
+                        <td>{monitor?.workflow_state ?? (monitorRead.status === "loading" ? "CHECKING" : "UNKNOWN")}</td>
+                        <td>{monitor?.research_status ?? "UNKNOWN"}</td>
+                        <td><StatusLabel tone={statusTone(monitor?.freshness_status)}>{monitor?.freshness_status ?? "UNKNOWN"}</StatusLabel></td>
+                        <td><StatusLabel>{monitor?.runtime_status ?? "UNKNOWN"}</StatusLabel></td>
+                        <td className="date-cell">{formatMonitorTimestamp(monitor?.observed_at_utc)}</td>
+                      </tr>
+                    );
+                  })()
                 ))}
-                {visibleSources.length === 0 && <tr><td colSpan={5} className="table-empty">No source records match this search.</td></tr>}
+                {visibleSources.length === 0 && <tr><td colSpan={7} className="table-empty">No source records match this search.</td></tr>}
               </tbody>
             </table>
           </div>
@@ -552,7 +600,7 @@ export default function ObservatoryShell() {
         </section>
         <section className="panel settings-panel safety-panel">
           <div className="panel-heading"><div><p className="eyebrow">SOURCE POLICY</p><h2>Read-only by design</h2></div><span className="safety-symbol" aria-hidden="true">◇</span></div>
-          <p className="settings-help">One allowlisted read-only adapter reads a Futures governance status document. There is no market or runtime adapter, order endpoint, wallet, or credential connection. Browser preferences do not modify source projects.</p>
+          <p className="settings-help">The monitor reads one fixed Futures governance document and committed Polymarket README/schema artifacts. OV1 source identity remains UNKNOWN. No runtime/data workspace, order endpoint, wallet, or credential connection is used. Browser preferences do not modify source projects.</p>
           <div className="safety-lines"><span>RUNTIME DATA FEEDS <strong>0</strong></span><span>ORDER ACTIONS <strong>NOT AVAILABLE</strong></span><span>RUNTIME CLAIMS <strong>UNKNOWN</strong></span></div>
         </section>
       </div>
@@ -564,10 +612,11 @@ export default function ObservatoryShell() {
       { id: "QO-M000", title: "Source truth & harness reconciliation", status: "PASS", detail: "Source map complete · no engine data connection" },
       { id: "QO-M010", title: "Next.js foundation & locked design", status: "PASS", detail: "Local UI shell and focused checks verified" },
       { id: "QO-M020", title: "First verified data integration", status: "PASS", detail: "Governance-only source path verified · runtime remains UNKNOWN" },
+      { id: "QO-M030", title: "Verified three-engine global monitoring", status: "PASS", detail: "Futures workflow verified · Polymarket docs verified · OV1 remains UNKNOWN" },
     ];
     return (
       <section className="panel mission-panel">
-        <div className="panel-heading"><div><p className="eyebrow">MISSIONCTL · LOCAL METADATA</p><h2>Authorized foundation scope</h2></div><StatusLabel tone="muted">NO AUTO-RUN</StatusLabel></div>
+        <div className="panel-heading"><div><p className="eyebrow">MISSIONCTL · LOCAL METADATA</p><h2>Verified monitoring scope</h2></div><StatusLabel tone="muted">NO AUTO-RUN</StatusLabel></div>
         <p className="inspector-summary">These are project harness notes for this implementation snapshot. They do not indicate source-engine activity.</p>
         <div className="mission-list">
           {missions.map((mission) => (
@@ -585,9 +634,10 @@ export default function ObservatoryShell() {
   function renderReportReferences() {
     return (
       <section className="panel report-panel">
-        <div className="panel-heading"><div><p className="eyebrow">REPORT INDEX</p><h2>Accepted local evidence</h2></div><span className="source-stamp">QO-M000</span></div>
+        <div className="panel-heading"><div><p className="eyebrow">REPORT INDEX</p><h2>Accepted local evidence</h2></div><span className="source-stamp">QO-M030</span></div>
         <div className="report-reference"><span className="report-mark" aria-hidden="true">▤</span><span><strong>Source Truth & Harness Reconciliation</strong><small>missions/QO-M000/MISSION_REPORT.md</small></span><StatusLabel tone="verified">PASS</StatusLabel></div>
         <div className="report-reference"><span className="report-mark" aria-hidden="true">⌗</span><span><strong>Integration matrix</strong><small>docs/INTEGRATION_MATRIX.md · repository/document evidence only</small></span><StatusLabel tone="muted">SOURCE MAP</StatusLabel></div>
+        <div className="report-reference"><span className="report-mark" aria-hidden="true">⌘</span><span><strong>Three-engine monitoring</strong><small>missions/QO-M030/MISSION_REPORT.md</small></span><StatusLabel tone="verified">PASS</StatusLabel></div>
         <p className="report-note">Futures workflow closure does not verify the older report&apos;s remote verification or deliverables. Runtime health and trading results remain UNKNOWN.</p>
       </section>
     );
@@ -598,7 +648,7 @@ export default function ObservatoryShell() {
     if (section === "missions") return renderMissionStatus();
     if (section === "reports") return renderReportReferences();
     if (section === "overview" || section === "terminal") {
-      return <>{section === "overview" && renderWorkflowEvidence()}{renderChartWorkspace()}{renderSourceLedger()}</>;
+      return <>{section === "overview" && renderGlobalStatusNotice()}{renderChartWorkspace()}{renderSourceLedger()}</>;
     }
     const empty = EMPTY_MESSAGES[section];
     return empty ? <section className="panel standalone-empty"><EmptyModule glyph={section === "incidents" ? "△" : "∅"} title={empty.title} body={empty.body} /></section> : null;
@@ -663,7 +713,7 @@ export default function ObservatoryShell() {
             <div className="rail-status-heading"><span className="pulse-square" aria-hidden="true" />LOCAL STATUS</div>
             <p>Data feeds <strong>UNKNOWN</strong></p>
             <p>Trading engines <strong>NOT CONNECTED</strong></p>
-            <p>Last inventory <strong>{REVIEWED_AT}</strong></p>
+            <p>Last check <strong>{monitorRead.status === "ready" ? formatMonitorTimestamp(monitorRead.response.checked_at_utc) : monitorRead.status === "loading" ? "CHECKING" : "ERROR"}</strong></p>
           </div>
           <div className="rail-footnote">NO ORDERS · NO CREDENTIALS<br />EVIDENCE FIRST</div>
         </aside>
@@ -672,15 +722,21 @@ export default function ObservatoryShell() {
           <section className="page-mast">
             <div className="mast-pattern" aria-hidden="true"><span>Q</span><span>O</span><span>·</span><span>R</span><span>·</span><span>0</span><span>1</span></div>
             <div className="mast-title"><p className="eyebrow">{currentPage.kicker}</p><h1>{currentPage.title}<span className="title-block" aria-hidden="true" /></h1><p>{currentPage.description}</p></div>
-            <div className="mast-right"><span className="date-stamp">SOURCE INVENTORY · {REVIEWED_AT}</span><span className="mast-quote">“Evidence before<br />interpretation.”</span></div>
+            <div className="mast-right"><span className="date-stamp">OBSERVATORY CHECK · {monitorRead.status === "ready" ? formatMonitorTimestamp(monitorRead.response.checked_at_utc) : monitorRead.status === "loading" ? "CHECKING" : "ERROR"}</span><span className="mast-quote">“Evidence before<br />interpretation.”</span></div>
           </section>
 
           <section className="source-strip" aria-label="Engine source status">
             {SOURCES.map((source) => (
-              <button type="button" key={source.id} className={`source-strip-item ${projectFilter === source.id ? "selected" : ""}`} onClick={() => setProjectFilter(projectFilter === source.id ? "all" : source.id)} aria-pressed={projectFilter === source.id}>
-                <span className="source-strip-top"><SourceIcon source={source} /><span className="source-name">{source.shortName}<small>{source.id === "ov1" ? "identity not verified" : source.id === "futures" ? "governance only" : "schemas only"}</small></span><StatusLabel>{source.runtime}</StatusLabel></span>
-                <span className="source-strip-bottom"><span>{source.integration}</span><span className="source-check">CHECKED {source.checked}</span></span>
-              </button>
+              (() => {
+                const monitor = projectStatus(source.id);
+                const status = displayedProjectStatus(source.id);
+                return (
+                  <button type="button" key={source.id} className={`source-strip-item ${projectFilter === source.id ? "selected" : ""}`} onClick={() => setProjectFilter(projectFilter === source.id ? "all" : source.id)} aria-pressed={projectFilter === source.id}>
+                    <span className="source-strip-top"><SourceIcon source={source} /><span className="source-name">{source.shortName}<small>{source.scope}</small></span><StatusLabel tone={statusTone(status)}>{status}</StatusLabel></span>
+                    <span className="source-strip-bottom"><span>WF {monitor?.workflow_state ?? "UNKNOWN"} · RS {monitor?.research_status ?? "UNKNOWN"}</span><span className="source-check">SOURCE {displayedSourceValidation(source.id)}</span></span>
+                  </button>
+                );
+              })()
             ))}
           </section>
 
@@ -689,7 +745,7 @@ export default function ObservatoryShell() {
           )}
           {renderSectionContent()}
 
-          <footer className="app-footer"><span>QUANT OBSERVATORY · LOCAL FOUNDATION</span><span>Repository and document evidence only · runtime and trading outcomes UNKNOWN</span><span>QO-M000 · {REVIEWED_AT}</span></footer>
+          <footer className="app-footer"><span>QUANT OBSERVATORY · LOCAL READ-ONLY MONITOR</span><span>Source evidence only · freshness, runtime, and trading outcomes remain separate</span><span>QO-M030 · {monitorRead.status === "ready" ? formatMonitorTimestamp(monitorRead.response.checked_at_utc) : monitorRead.status === "loading" ? "CHECKING" : "ERROR"}</span></footer>
         </main>
       </div>
     </div>
