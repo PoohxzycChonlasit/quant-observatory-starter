@@ -1,0 +1,276 @@
+"use client";
+
+import { useMemo, useState, type ReactNode } from "react";
+import {
+  createAnalyticsWorkspace,
+  createJournalWorkspace,
+  validateAnalyticsWorkspace,
+  validateJournalWorkspace,
+} from "@/lib/research-workspace-model.js";
+import { validateReportIndex } from "@/lib/reporting-contract.js";
+
+type ProjectId = "futures" | "polymarket" | "ov1";
+type SectionId = "analytics" | "journal" | "reports";
+type ProjectFilter = "all" | ProjectId;
+type MonitorProject = { project_id: ProjectId; status: string; source_validation_status: string };
+type BaseProject = {
+  id: ProjectId;
+  name: string;
+  shortName: string;
+  scope: string;
+};
+type WorkspaceProject = BaseProject & {
+  monitorStatus: string;
+  sourceValidationStatus: string;
+};
+type ReportIndex = ReturnType<typeof validateReportIndex>;
+export type ReportIndexReadState =
+  | { status: "idle" | "loading" | "error" }
+  | { status: "ready"; index: ReportIndex };
+
+const SOURCE_EXPLANATION: Record<ProjectId, { analytics: string; journal: string }> = {
+  futures: {
+    analytics: "Approved source is a governance workflow document; no metric-bearing run record is eligible.",
+    journal: "No approved trade-event instance or journal feed is connected.",
+  },
+  polymarket: {
+    analytics: "The approved reference inventory lists README and schema documents; no run instance or metric-bearing record is eligible.",
+    journal: "Schemas define a record shape; no event instance or journal feed is connected.",
+  },
+  ov1: {
+    analytics: "No approved source identity or research read surface is known.",
+    journal: "No approved source identity or journal read surface is known.",
+  },
+};
+
+function StatusLabel({ children, status }: { children: ReactNode; status: string }) {
+  const tone = status === "VERIFIED" || status === "AVAILABLE" || status === "PASS"
+    ? "verified"
+    : status === "BLOCKED" || status === "FAIL"
+      ? "blocked"
+      : status === "ERROR"
+        ? "error"
+        : status === "STALE"
+          ? "stale"
+          : "unknown";
+  return <span className={`status-label status-${tone}`}>{children}</span>;
+}
+
+function ProjectMark({ project }: { project: WorkspaceProject }) {
+  return <span className={`source-icon ${project.id === "futures" ? "futures" : project.id === "polymarket" ? "polymarket" : "options"}`} aria-hidden="true">{project.id === "futures" ? "F" : project.id === "polymarket" ? "P" : "O"}</span>;
+}
+
+function visibleProjects(projects: WorkspaceProject[], projectFilter: ProjectFilter, query: string) {
+  const normalized = query.trim().toLocaleLowerCase();
+  return projects.filter((project) => (projectFilter === "all" || project.id === projectFilter)
+    && (!normalized || [project.name, project.shortName, project.scope, project.monitorStatus, project.sourceValidationStatus, SOURCE_EXPLANATION[project.id].analytics, SOURCE_EXPLANATION[project.id].journal]
+      .join(" ").toLocaleLowerCase().includes(normalized)));
+}
+
+function ProjectEvidenceList({ projects, reason }: { projects: WorkspaceProject[]; reason: "analytics" | "journal" }) {
+  if (projects.length === 0) return <p className="table-empty">No engine scope matches the current project filter and search.</p>;
+  return (
+    <div className="workspace-source-list">
+      {projects.map((project) => (
+        <article className="workspace-source-row" key={project.id}>
+          <ProjectMark project={project} />
+          <div className="workspace-source-copy">
+            <strong>{project.shortName}</strong>
+            <small>{project.scope}</small>
+            <p>{SOURCE_EXPLANATION[project.id][reason]}</p>
+          </div>
+          <div className="workspace-source-status">
+            <StatusLabel status={project.monitorStatus}>SOURCE {project.monitorStatus}</StatusLabel>
+            <StatusLabel status={project.sourceValidationStatus}>DOCS {project.sourceValidationStatus}</StatusLabel>
+            <StatusLabel status="UNKNOWN">{reason === "analytics" ? "METRICS UNKNOWN" : "JOURNAL UNKNOWN"}</StatusLabel>
+          </div>
+        </article>
+      ))}
+    </div>
+  );
+}
+
+function AnalyticsWorkspace({ projects, projectFilter, searchQuery }: {
+  projects: WorkspaceProject[];
+  projectFilter: ProjectFilter;
+  searchQuery: string;
+}) {
+  const analytics = validateAnalyticsWorkspace(createAnalyticsWorkspace(projects.map((project) => ({
+    project_id: project.id,
+    status: project.monitorStatus,
+    source_validation_status: project.sourceValidationStatus,
+  }))));
+  const visible = visibleProjects(projects, projectFilter, searchQuery);
+  const metrics = [
+    { label: "RETURN", value: "UNKNOWN", detail: "No comparable run series" },
+    { label: "MAX DRAWDOWN", value: "UNKNOWN", detail: "No eligible time series" },
+    { label: "WIN RATE", value: "UNKNOWN", detail: "No verified trade outcomes" },
+  ];
+
+  return (
+    <section className="analytics-workspace" aria-label="Analytics workspace">
+      <div className="analytics-topline">
+        <div><p className="eyebrow">RUN SERIES / SOURCE ELIGIBILITY</p><strong>Analytics dataset <StatusLabel status={analytics.status}>{analytics.status}</StatusLabel></strong></div>
+        <span>OBSERVATORY CHECKS SOURCE DOCUMENTS ONLY</span>
+      </div>
+
+      <div className="analytics-layout">
+        <article className="panel analytics-main-panel">
+          <div className="panel-heading"><div><p className="eyebrow">METRICS / COMPARABLE COHORT REQUIRED</p><h2>No eligible run metrics</h2></div><StatusLabel status="unknown">UNKNOWN</StatusLabel></div>
+          <div className="metric-unknown-grid">
+            {metrics.map((metric) => <div className="metric-unknown" key={metric.label}><span>{metric.label}</span><strong>UNKNOWN</strong><small>{metric.detail}</small></div>)}
+          </div>
+          <div className="analytics-chart-empty" role="status">
+            <svg className="analytics-grid" viewBox="0 0 800 220" preserveAspectRatio="none" aria-hidden="true"><path d="M0 44H800M0 88H800M0 132H800M0 176H800" /><path d="M100 0V220M200 0V220M300 0V220M400 0V220M500 0V220M600 0V220M700 0V220" /></svg>
+            <div><span className="chart-crosshair" aria-hidden="true">＋</span><p className="eyebrow">EMPTY BY DESIGN</p><h3>No verified series to plot</h3><p>Return, drawdown, and outcome data remain UNKNOWN. No zero line or sample series is substituted.</p></div>
+            <span className="analytics-axis-label analytics-axis-y">VALUE · UNKNOWN</span><span className="analytics-axis-label analytics-axis-x">SOURCE TIME · UNKNOWN</span>
+          </div>
+          <p className="workspace-caveat">Cross-engine comparison is unavailable until run identity, mode, units, costs, and source timestamps are independently eligible.</p>
+        </article>
+
+        <aside className="panel analytics-source-panel">
+          <div className="panel-heading"><div><p className="eyebrow">SOURCE REVIEW</p><h2>Eligible data paths</h2></div><span className="source-stamp">3 ENGINES</span></div>
+          <ProjectEvidenceList projects={visible} reason="analytics" />
+          <p className="workspace-caveat">A verified governance or schema document is source evidence, not a performance record.</p>
+        </aside>
+      </div>
+    </section>
+  );
+}
+
+function JournalWorkspace({ projects, projectFilter, searchQuery }: {
+  projects: WorkspaceProject[];
+  projectFilter: ProjectFilter;
+  searchQuery: string;
+}) {
+  const journal = validateJournalWorkspace(createJournalWorkspace(projects.map((project) => ({
+    project_id: project.id,
+    status: project.monitorStatus,
+    source_validation_status: project.sourceValidationStatus,
+  }))));
+  const visible = visibleProjects(projects, projectFilter, searchQuery);
+
+  return (
+    <section className="journal-workspace" aria-label="Trade journal workspace">
+      <article className="panel journal-source-panel">
+        <div className="panel-heading"><div><p className="eyebrow">TRADE JOURNAL / READ-ONLY EVENT RECORDS</p><h2>Journal source availability</h2></div><StatusLabel status={journal.record_state}>{journal.record_state}</StatusLabel></div>
+        <p className="workspace-caveat">{journal.explanation}</p>
+        <ProjectEvidenceList projects={visible} reason="journal" />
+      </article>
+
+      <article className="panel journal-table-panel">
+        <div className="ledger-heading journal-heading"><div><p className="eyebrow">STRUCTURED EVENT TABLE</p><h2>Trade events</h2></div><span className="source-stamp">SOURCE TIME REQUIRED</span></div>
+        <div className="table-scroll journal-table-scroll" tabIndex={0} role="region" aria-label="Scrollable trade journal table">
+          <table className="journal-table">
+            <caption className="visually-hidden">Trade journal entries with source and event provenance</caption>
+            <thead><tr><th>Project</th><th>Event type</th><th>Source event time</th><th>Mode</th><th>Evidence reference</th></tr></thead>
+            <tbody><tr><td colSpan={5}><div className="journal-empty-cell" role="status"><span aria-hidden="true">∅</span><strong>NO ELIGIBLE JOURNAL RECORDS</strong><small>The Observatory has no source-backed trade-event rows. This does not mean no trading occurred.</small></div></td></tr></tbody>
+          </table>
+        </div>
+        <div className="journal-filter-note"><span>PROJECT FILTER · {projectFilter === "all" ? "ALL ENGINES" : projectFilter.toUpperCase()}</span><span>SEARCH · {searchQuery.trim() ? "APPLIED TO SOURCE AVAILABILITY" : "READY"}</span><span>ROWS · EMPTY</span></div>
+      </article>
+    </section>
+  );
+}
+
+function ReportAvailabilityLabel({ report }: { report: ReportIndex["reports"][number] }) {
+  if (report.availability === "AVAILABLE") return <StatusLabel status="AVAILABLE">FILE VERIFIED</StatusLabel>;
+  return <StatusLabel status={report.availability}>{report.availability}</StatusLabel>;
+}
+
+function ReportsWorkspace({ state, projectFilter, searchQuery, onRetry }: {
+  state: ReportIndexReadState;
+  projectFilter: ProjectFilter;
+  searchQuery: string;
+  onRetry: () => void;
+}) {
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const reports = state.status === "ready" ? state.index.reports : [];
+  const normalized = searchQuery.trim().toLocaleLowerCase();
+  const filteredReports = reports.filter((report) => !normalized || [report.id, report.title, report.category, report.path, report.declared_status]
+    .join(" ").toLocaleLowerCase().includes(normalized));
+  const selected = filteredReports.find((report) => report.id === selectedId)
+    ?? filteredReports.find((report) => report.availability === "AVAILABLE")
+    ?? filteredReports[0]
+    ?? null;
+
+  return (
+    <section className="reports-workspace" aria-label="Reports workspace">
+      <article className="panel report-archive-panel">
+        <div className="report-archive-intro">
+          <div><p className="eyebrow">LOCAL ARTIFACTS / FIXED ALLOWLIST</p><h2>Report archive</h2><p>Mission reports and project evidence documents from this Observatory checkout.</p></div>
+          <figure className="report-art-figure">
+            <div className="report-archive-art" role="img" aria-label="Decorative pixel-inspired observatory archive illustration; not evidence" />
+            <figcaption>UI ART · NOT EVIDENCE</figcaption>
+          </figure>
+        </div>
+        <div className="report-archive-status" role="status" aria-live="polite">
+          {state.status === "ready" ? <><StatusLabel status="VERIFIED">INDEX READ</StatusLabel><span>FILE HASHES BIND THE LOCAL BYTES READ; DOCUMENT STATUS IS SELF-DECLARED.</span><time dateTime={state.index.checked_at_utc}>{state.index.checked_at_utc.replace("T", " ").replace(/\.\d{3}Z$/, "Z")} · OBSERVATORY CHECK UTC</time></>
+            : state.status === "error" ? <><StatusLabel status="ERROR">INDEX ERROR</StatusLabel><span>The local report index could not be read; report state is not inferred.</span><button type="button" className="text-button" onClick={onRetry}>Retry</button></>
+              : <><StatusLabel status="unknown">{state.status === "idle" ? "NOT LOADED" : "CHECKING"}</StatusLabel><span>Reading fixed local report paths. No engine source or outcome data is read.</span></>}
+        </div>
+      </article>
+
+      <div className="reports-layout">
+        <article className="panel report-list-panel">
+          <div className="panel-heading"><div><p className="eyebrow">REPORT INDEX</p><h2>Mission & project records</h2></div><span className="source-stamp">{state.status === "ready" ? `${filteredReports.length} / ${reports.length} FILES` : "LOCAL FILES"}</span></div>
+          {state.status === "ready" ? (
+            <div className="report-list">
+              {filteredReports.map((report) => (
+                <button type="button" className={`report-card ${selected?.id === report.id ? "selected" : ""}`} key={report.id} aria-pressed={selected?.id === report.id} onClick={() => setSelectedId(report.id)}>
+                  <span className="report-card-mark" aria-hidden="true">{report.category === "mission" ? "⌘" : "▤"}</span>
+                  <span className="report-card-copy"><strong>{report.title}</strong><small>{report.path}</small><span className="report-card-meta">{report.category === "mission" ? report.id : "PROJECT DOCUMENT"} · {report.byte_length === null ? "SIZE UNKNOWN" : `${report.byte_length.toLocaleString()} BYTES`}</span></span>
+                  <span className="report-card-status"><ReportAvailabilityLabel report={report} />{report.declared_status && <StatusLabel status={report.declared_status}>REPORT DECLARES {report.declared_status}</StatusLabel>}</span>
+                </button>
+              ))}
+              {filteredReports.length === 0 && <p className="table-empty">No local report files match this search.</p>}
+            </div>
+          ) : <div className="report-list-empty" role="status"><span className="empty-glyph" aria-hidden="true">{state.status === "error" ? "×" : "◌"}</span><strong>{state.status === "error" ? "REPORT INDEX UNAVAILABLE" : "REPORT INDEX NOT YET AVAILABLE"}</strong><p>{state.status === "error" ? "File availability and document status remain UNKNOWN." : "The fixed Observatory-local report index is loading."}</p>{state.status === "error" && <button type="button" className="text-button" onClick={onRetry}>Retry report index</button>}</div>}
+          <p className="report-note">The project filter is {projectFilter === "all" ? "All engines" : projectFilter.toUpperCase()}; mission reports remain local Observatory records and are not reclassified as engine evidence.</p>
+        </article>
+
+        <aside className="panel report-inspector-panel" aria-label="Selected report details">
+          <div className="panel-heading"><div><p className="eyebrow">REPORT INSPECTOR</p><h2>{selected?.title ?? "Select a report"}</h2></div>{selected && <ReportAvailabilityLabel report={selected} />}</div>
+          {selected ? (
+            <>
+              <dl className="report-evidence-list">
+                <div><dt>Classification</dt><dd>{selected.category === "mission" ? "Local mission report" : "Local project document"}</dd></div>
+                <div><dt>File path</dt><dd><code>{selected.path}</code></dd></div>
+                <div><dt>File integrity</dt><dd>{selected.source_validation_status}</dd></div>
+                <div><dt>Report-declared status</dt><dd>{selected.declared_status ?? "NOT DECLARED"}</dd></div>
+                <div><dt>Source timestamp</dt><dd>{selected.source_timestamp_utc ?? "UNKNOWN"}</dd></div>
+                <div><dt>Bytes observed</dt><dd>{selected.byte_length === null ? "UNKNOWN" : selected.byte_length.toLocaleString()}</dd></div>
+                <div><dt>SHA-256</dt><dd><code>{selected.source_sha256 ?? "UNKNOWN"}</code></dd></div>
+              </dl>
+              {selected.downloadable && selected.source_sha256 ? <a className="report-download" href={`/api/reporting-workspace?download=${encodeURIComponent(selected.id)}&sha256=${selected.source_sha256}`}>⇩ <span>Download report file</span><small>Markdown · indexed bytes</small></a> : <p className="report-download-disabled">Download unavailable · {selected.reason_code ?? "source file not verified"}</p>}
+              <p className="report-note">File integrity verifies the allowlisted local path and captured bytes. A report&apos;s declared PASS is not independent proof of every claim it contains.</p>
+            </>
+          ) : <div className="report-list-empty"><strong>NO REPORT SELECTED</strong><p>Report details stay UNKNOWN until a fixed local artifact is available.</p></div>}
+        </aside>
+      </div>
+    </section>
+  );
+}
+
+export default function ResearchWorkspaces({ section, projects, monitorProjects, projectFilter, searchQuery, reportState, onRetryReports }: {
+  section: SectionId;
+  projects: BaseProject[];
+  monitorProjects: MonitorProject[] | null;
+  projectFilter: ProjectFilter;
+  searchQuery: string;
+  reportState: ReportIndexReadState;
+  onRetryReports: () => void;
+}) {
+  const mappedProjects = useMemo(() => {
+    const statuses = new Map((monitorProjects ?? []).map((project) => [project.project_id, project]));
+    return projects.map((project) => ({
+      ...project,
+      monitorStatus: statuses.get(project.id)?.status ?? "UNKNOWN",
+      sourceValidationStatus: statuses.get(project.id)?.source_validation_status ?? "UNKNOWN",
+    }));
+  }, [monitorProjects, projects]);
+
+  if (section === "analytics") return <AnalyticsWorkspace projects={mappedProjects} projectFilter={projectFilter} searchQuery={searchQuery} />;
+  if (section === "journal") return <JournalWorkspace projects={mappedProjects} projectFilter={projectFilter} searchQuery={searchQuery} />;
+  return <ReportsWorkspace state={reportState} projectFilter={projectFilter} searchQuery={searchQuery} onRetry={onRetryReports} />;
+}

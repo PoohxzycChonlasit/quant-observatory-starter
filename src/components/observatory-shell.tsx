@@ -15,6 +15,8 @@ import {
   validateGlobalMonitorResponse,
 } from "@/lib/global-monitor-contract.js";
 import { buildSourceInventoryExport } from "@/lib/source-inventory-export.js";
+import { validateReportIndex } from "@/lib/reporting-contract.js";
+import ResearchWorkspaces, { type ReportIndexReadState } from "@/components/research-workspaces";
 import {
   LOCKED_PALETTES,
   createPreferenceStore,
@@ -157,7 +159,7 @@ const SECTION_COPY: Record<SectionId, { title: string; kicker: string; descripti
   journal: {
     title: "Trade Journal",
     kicker: "EVENTS / SOURCE REFERENCES",
-    description: "Journal rows will appear only after verified event records are accepted.",
+    description: "A journal row requires an eligible event instance; an empty Observatory journal does not mean no trades occurred.",
   },
   incidents: {
     title: "Incidents",
@@ -172,7 +174,7 @@ const SECTION_COPY: Record<SectionId, { title: string; kicker: string; descripti
   reports: {
     title: "Reports",
     kicker: "LOCAL EVIDENCE REGISTER",
-    description: "Report references point to files in this repository; source claims remain bounded by their evidence.",
+    description: "Mission and project report files are hashed from a fixed local allowlist; declared status remains separate from file integrity.",
   },
   settings: {
     title: "Settings",
@@ -185,14 +187,6 @@ const EMPTY_MESSAGES: Partial<Record<SectionId, { title: string; body: string }>
   replay: {
     title: "No replay artifact accepted",
     body: "The Observatory has not loaded an engine-owned replay or backtest. This panel will stay empty until a source artifact passes the read-only contract.",
-  },
-  analytics: {
-    title: "No comparable run series",
-    body: "Run identity, mode, costs, units, and source timestamps are required before analytics can be shown. No performance values are estimated here.",
-  },
-  journal: {
-    title: "No verified events",
-    body: "No event records have been imported. Nothing is inferred from repository or status documents.",
   },
   incidents: {
     title: "No verified incident records",
@@ -243,6 +237,8 @@ export default function ObservatoryShell() {
   const [ledgerTab, setLedgerTab] = useState<LedgerTab>("sources");
   const [workspaceTab, setWorkspaceTab] = useState<WorkspaceTab>("chart");
   const [monitorRead, setMonitorRead] = useState<GlobalMonitorReadState>({ status: "loading" });
+  const [reportRead, setReportRead] = useState<ReportIndexReadState>({ status: "idle" });
+  const [reportReload, setReportReload] = useState(0);
   const searchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -261,6 +257,28 @@ export default function ObservatoryShell() {
       });
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    if (section !== "reports") return;
+    let active = true;
+    const controller = new AbortController();
+    fetch("/api/reporting-workspace", { cache: "no-store", signal: controller.signal })
+      .then((response) => {
+        if (!response.ok) throw new Error("Local report index unavailable.");
+        return response.json();
+      })
+      .then((payload: unknown) => validateReportIndex(payload))
+      .then((index) => {
+        if (active) setReportRead({ status: "ready", index });
+      })
+      .catch(() => {
+        if (active) setReportRead({ status: "error" });
+      });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [section, reportReload]);
 
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
@@ -631,22 +649,25 @@ export default function ObservatoryShell() {
     );
   }
 
-  function renderReportReferences() {
-    return (
-      <section className="panel report-panel">
-        <div className="panel-heading"><div><p className="eyebrow">REPORT INDEX</p><h2>Accepted local evidence</h2></div><span className="source-stamp">QO-M030</span></div>
-        <div className="report-reference"><span className="report-mark" aria-hidden="true">▤</span><span><strong>Source Truth & Harness Reconciliation</strong><small>missions/QO-M000/MISSION_REPORT.md</small></span><StatusLabel tone="verified">PASS</StatusLabel></div>
-        <div className="report-reference"><span className="report-mark" aria-hidden="true">⌗</span><span><strong>Integration matrix</strong><small>docs/INTEGRATION_MATRIX.md · repository/document evidence only</small></span><StatusLabel tone="muted">SOURCE MAP</StatusLabel></div>
-        <div className="report-reference"><span className="report-mark" aria-hidden="true">⌘</span><span><strong>Three-engine monitoring</strong><small>missions/QO-M030/MISSION_REPORT.md</small></span><StatusLabel tone="verified">PASS</StatusLabel></div>
-        <p className="report-note">Futures workflow closure does not verify the older report&apos;s remote verification or deliverables. Runtime health and trading results remain UNKNOWN.</p>
-      </section>
-    );
-  }
-
   function renderSectionContent() {
     if (section === "settings") return renderSettings();
     if (section === "missions") return renderMissionStatus();
-    if (section === "reports") return renderReportReferences();
+    if (section === "analytics" || section === "journal" || section === "reports") {
+      return (
+        <ResearchWorkspaces
+          section={section}
+          projects={SOURCES.map(({ id, name, shortName, scope }) => ({ id, name, shortName, scope }))}
+          monitorProjects={monitorRead.status === "ready" ? monitorRead.response.projects : null}
+          projectFilter={projectFilter}
+          searchQuery={searchQuery}
+          reportState={reportRead}
+          onRetryReports={() => {
+            setReportRead({ status: "loading" });
+            setReportReload((current) => current + 1);
+          }}
+        />
+      );
+    }
     if (section === "overview" || section === "terminal") {
       return <>{section === "overview" && renderGlobalStatusNotice()}{renderChartWorkspace()}{renderSourceLedger()}</>;
     }
@@ -693,7 +714,10 @@ export default function ObservatoryShell() {
           <p className="rail-label">MENU</p>
           <nav className="primary-nav">
             {NAV_ITEMS.map((item) => (
-              <button type="button" key={item.id} className={`nav-item ${section === item.id ? "active" : ""}`} aria-label={item.label} title={item.label} aria-current={section === item.id ? "page" : undefined} onClick={() => setSection(item.id)}>
+              <button type="button" key={item.id} className={`nav-item ${section === item.id ? "active" : ""}`} aria-label={item.label} title={item.label} aria-current={section === item.id ? "page" : undefined} onClick={() => {
+                setSection(item.id);
+                if (item.id === "reports") setReportRead({ status: "loading" });
+              }}>
                 <span className="nav-glyph" aria-hidden="true">{item.icon}</span><span>{item.label}</span>
                 {item.id === "incidents" && <span className="nav-count">0</span>}
               </button>
@@ -740,12 +764,12 @@ export default function ObservatoryShell() {
             ))}
           </section>
 
-          {section !== "overview" && section !== "terminal" && section !== "settings" && section !== "missions" && section !== "reports" && (
-            <div className="section-unknown-banner"><span aria-hidden="true">◇</span> NO CONNECTED SOURCE DATA <small>Empty state · no demonstration values</small></div>
+          {(section === "replay" || section === "incidents") && (
+            <div className="section-unknown-banner"><span aria-hidden="true">◇</span> NO ELIGIBLE SOURCE RECORDS <small>Unknown state · no demonstration values</small></div>
           )}
           {renderSectionContent()}
 
-          <footer className="app-footer"><span>QUANT OBSERVATORY · LOCAL READ-ONLY MONITOR</span><span>Source evidence only · freshness, runtime, and trading outcomes remain separate</span><span>QO-M030 · {monitorRead.status === "ready" ? formatMonitorTimestamp(monitorRead.response.checked_at_utc) : monitorRead.status === "loading" ? "CHECKING" : "ERROR"}</span></footer>
+          <footer className="app-footer"><span>QUANT OBSERVATORY · LOCAL READ-ONLY MONITOR</span><span>Source evidence only · freshness, runtime, and trading outcomes remain separate</span><span>QO-M040 · {monitorRead.status === "ready" ? formatMonitorTimestamp(monitorRead.response.checked_at_utc) : monitorRead.status === "loading" ? "CHECKING" : "ERROR"}</span></footer>
         </main>
       </div>
     </div>

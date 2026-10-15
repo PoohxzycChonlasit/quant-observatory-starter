@@ -1,0 +1,135 @@
+import { isCanonicalMonitorUtc } from "./global-monitor-contract.js";
+
+const REPORT_INDEX_SCHEMA = "qo.report-index.v1";
+const REPORT_AVAILABILITY = new Set(["AVAILABLE", "UNKNOWN", "BLOCKED", "ERROR"]);
+const SOURCE_VALIDATION = new Set(["VERIFIED", "UNKNOWN", "BLOCKED", "ERROR"]);
+const DECLARED_MISSION_STATUS = new Set(["PASS", "PARTIAL", "BLOCKED", "FAIL", "NOT_RUN"]);
+const REPORT_REASON_CODES = new Set([
+  "REPORT_NOT_FOUND",
+  "REPORT_UNSAFE_PATH",
+  "REPORT_EMPTY",
+  "REPORT_TOO_LARGE",
+  "REPORT_INVALID_UTF8",
+  "REPORT_STATUS_INVALID",
+  "REPORT_CHANGED",
+  "REPORT_READ_FAILED",
+]);
+
+/** @typedef {{ id: string, category: "mission" | "project", title: string, path: string, requireDeclaredStatus: boolean }} ReportDocument */
+/** @typedef {"PASS" | "PARTIAL" | "BLOCKED" | "FAIL" | "NOT_RUN"} DeclaredMissionStatus */
+/** @typedef {{ id: string, category: "mission" | "project", title: string, path: string, availability: "AVAILABLE" | "UNKNOWN" | "BLOCKED" | "ERROR", source_validation_status: "VERIFIED" | "UNKNOWN" | "BLOCKED" | "ERROR", declared_status: DeclaredMissionStatus | null, source_sha256: string | null, byte_length: number | null, source_timestamp_utc: null, downloadable: boolean, reason_code: string | null }} ReportRecord */
+/** @typedef {{ schema_version: "qo.report-index.v1", checked_at_utc: string, reports: ReportRecord[] }} ReportIndex */
+
+export const REPORT_DOCUMENTS = Object.freeze([
+  Object.freeze({ id: "QO-M000", category: "mission", title: "Source Truth & Harness Reconciliation", path: "missions/QO-M000/MISSION_REPORT.md", requireDeclaredStatus: true }),
+  Object.freeze({ id: "QO-M010", category: "mission", title: "Next.js Foundation & Locked Design", path: "missions/QO-M010/MISSION_REPORT.md", requireDeclaredStatus: true }),
+  Object.freeze({ id: "QO-M020", category: "mission", title: "First Verified Data Integration", path: "missions/QO-M020/MISSION_REPORT.md", requireDeclaredStatus: true }),
+  Object.freeze({ id: "QO-M030", category: "mission", title: "Verified Three-Engine Monitoring", path: "missions/QO-M030/MISSION_REPORT.md", requireDeclaredStatus: true }),
+  Object.freeze({ id: "project-status", category: "project", title: "Current Project Status", path: "docs/PROJECT_STATUS.md", requireDeclaredStatus: false }),
+  Object.freeze({ id: "integration-matrix", category: "project", title: "Integration Matrix", path: "docs/INTEGRATION_MATRIX.md", requireDeclaredStatus: false }),
+]);
+
+/** @type {Map<string, ReportDocument>} */
+const REPORT_BY_ID = new Map(REPORT_DOCUMENTS.map((report) => [report.id, report]));
+const INDEX_KEYS = ["schema_version", "checked_at_utc", "reports"];
+const REPORT_KEYS = [
+  "id",
+  "category",
+  "title",
+  "path",
+  "availability",
+  "source_validation_status",
+  "declared_status",
+  "source_sha256",
+  "byte_length",
+  "source_timestamp_utc",
+  "downloadable",
+  "reason_code",
+];
+
+export class ReportingContractError extends Error {
+  /** @param {string} code */
+  constructor(code) {
+    super(code);
+    this.name = "ReportingContractError";
+    this.code = code;
+  }
+}
+
+/** @param {unknown} value @returns {value is Record<string, unknown>} */
+function isPlainRecord(value) {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
+/** @param {Record<string, unknown>} value @param {string[]} keys */
+function hasExactKeys(value, keys) {
+  const actual = Object.keys(value).sort();
+  const expected = [...keys].sort();
+  return actual.length === expected.length && actual.every((key, index) => key === expected[index]);
+}
+
+/** @param {unknown} value @returns {ReportIndex} */
+export function validateReportIndex(value) {
+  if (!isPlainRecord(value) || !hasExactKeys(value, INDEX_KEYS)
+    || value.schema_version !== REPORT_INDEX_SCHEMA
+    || !isCanonicalMonitorUtc(value.checked_at_utc)
+    || !Array.isArray(value.reports)
+    || value.reports.length !== REPORT_DOCUMENTS.length) {
+    throw new ReportingContractError("REPORT_INDEX_INVALID");
+  }
+
+  const seen = new Set();
+  for (const [index, report] of value.reports.entries()) {
+    const expected = REPORT_DOCUMENTS[index];
+    if (!isPlainRecord(report) || !hasExactKeys(report, REPORT_KEYS)
+      || report.id !== expected.id
+      || report.category !== expected.category
+      || report.title !== expected.title
+      || report.path !== expected.path
+      || seen.has(report.id)
+      || typeof report.availability !== "string" || !REPORT_AVAILABILITY.has(report.availability)
+      || typeof report.source_validation_status !== "string" || !SOURCE_VALIDATION.has(report.source_validation_status)
+      || !(report.declared_status === null || (typeof report.declared_status === "string" && DECLARED_MISSION_STATUS.has(report.declared_status)))
+      || !(report.source_sha256 === null || (typeof report.source_sha256 === "string" && /^[0-9a-f]{64}$/.test(report.source_sha256)))
+      || !(report.byte_length === null || (typeof report.byte_length === "number" && Number.isInteger(report.byte_length) && report.byte_length > 0 && report.byte_length <= 512 * 1024))
+      || report.source_timestamp_utc !== null
+      || typeof report.downloadable !== "boolean"
+      || !(report.reason_code === null || (typeof report.reason_code === "string" && REPORT_REASON_CODES.has(report.reason_code)))) {
+      throw new ReportingContractError("REPORT_RECORD_INVALID");
+    }
+    if (report.availability === "AVAILABLE") {
+      if (report.source_validation_status !== "VERIFIED"
+        || report.source_sha256 === null
+        || report.byte_length === null
+        || !report.downloadable
+        || report.reason_code !== null
+        || (expected.requireDeclaredStatus && report.declared_status === null)
+        || (!expected.requireDeclaredStatus && report.declared_status !== null)) {
+        throw new ReportingContractError("REPORT_RECORD_INVALID");
+      }
+    } else if (report.source_validation_status !== report.availability
+      || report.declared_status !== null
+      || report.source_sha256 !== null
+      || report.byte_length !== null
+      || report.downloadable
+      || report.reason_code === null) {
+      throw new ReportingContractError("REPORT_RECORD_INVALID");
+    }
+    seen.add(report.id);
+  }
+
+  return /** @type {ReportIndex} */ (value);
+}
+
+/** @param {string} id */
+export function getReportDocument(id) {
+  return REPORT_BY_ID.get(id) ?? null;
+}
+
+export const REPORTING_CONTRACT = Object.freeze({
+  schemaVersion: REPORT_INDEX_SCHEMA,
+  documentIds: Object.freeze(REPORT_DOCUMENTS.map(({ id }) => id)),
+  maxBytes: 512 * 1024,
+});
