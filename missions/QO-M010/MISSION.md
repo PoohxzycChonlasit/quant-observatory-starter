@@ -1,6 +1,6 @@
 # QO-M010 — Frontend Scaffold & Locked Design
 
-Status: **PLANNED — authorization NOT GRANTED.** Dependencies: QO-M000.
+Status: **PASS — completed 2026-10-15T21:01:08Z; the per-mission authorization receipt is recorded.** Dependencies: QO-M000, PASS.
 
 ## Objective
 Create Next.js shell and design tokens based on locked UI, accessible Light/Dark mode and truthful empty states.

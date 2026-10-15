@@ -1,32 +1,38 @@
-# Current verified starter status — 2026-10-16
+# Current verified project status — 2026-10-16
 
 ## Campaign
 
-- QO-FOUNDATION-001 remains campaign-level **PLANNED / not authorized**. The owner's prompt authorizes bounded execution of QO-M000, QO-M010 and QO-M020 individually; the campaign-wide authorization flag remains false.
-- QO-M000 is **PASS**, completed at 2026-10-15T20:33:58Z. Its report and verified source map are in `missions/QO-M000/MISSION_REPORT.md` and `docs/INTEGRATION_MATRIX.md`.
-- QO-M010 is dependency-ready after M000. Its per-mission receipt has not yet been recorded and it has not started.
-- QO-M020 remains blocked on M010 completion and a fresh check that an eligible source artifact exists.
+- QO-FOUNDATION-001 remains campaign-level **PLANNED**; its campaign-wide authorization flag is false. The user's pasted operator prompt individually authorizes QO-M000, QO-M010, and QO-M020 only.
+- QO-M000 is **PASS**, completed 2026-10-15T20:33:58Z. Its source map and report are `docs/INTEGRATION_MATRIX.md` and `missions/QO-M000/MISSION_REPORT.md`.
+- QO-M010 is **PASS**, completed 2026-10-15T21:01:08Z. Its bounded implementation, checks, review, and remaining zoom limitation are recorded in `missions/QO-M010/MISSION_REPORT.md`.
+- QO-M020 is the dependency-ready next item (`missionctl next`); its per-mission receipt is not recorded and work has not started. The user prompt authorizes it. Recheck source eligibility and read boundaries before any integration work.
 - Do not start QO-M030 or later without new owner authorization.
 
 ## Repository and application
 
-- Local Git baseline: branch `main`, commit `ea6b0fd90d929392e2da68b976080f32d88731fc`; no remote configured.
-- The Next.js application is not implemented yet. `src/` still contains starter placeholders.
-- The approved reference is `design/reference/APPROVED_UI_REFERENCE.png`; its supplied hash is recorded in `design/reference/SHA256.txt`.
-- `missionctl` is a metadata-only lifecycle helper; it does not control source engines or run autonomously.
+- Local repo branch `main`; M010 started from the clean M000 checkpoint `5d3670ea65c921b4087ef036cb764054c346a0d1`. M010 changes are verified and awaiting their local checkpoint commit; no remote is configured.
+- The Next.js foundation uses Next 16.4.0, React 19.3.1, TypeScript 5.9.3, and ESLint 10.12.0. It runs locally on loopback only.
+- The app presents repository/document evidence from M000. It has no engine adapters, runtime data, order endpoints, credentials, or trading performance. The chart remains empty until a future mission accepts an eligible series and contract.
+- `missionctl` is a metadata-only lifecycle helper; it does not control Codex, source engines, or trades.
 
 ## Source truth
 
-- Adaptive Futures: clean canonical mainline observed at `C:/w/mainlean`, HEAD `594f0486e52a74676a0e1b8b7f8a6475697c999b`. Current-loop evidence says the workflow task is CLOSED; its older linked report still says IN_PROGRESS and `remote_verified=false`. That discrepancy and the distinction between workflow state and trading evidence are documented in the integration matrix. Runtime, data freshness, and trading outcomes remain UNKNOWN.
-- Polymarket: V2 repository and schemas identified, but no run/event instance or external runtime data was accessed. Operational identity and runtime state remain UNKNOWN; integration is NOT_CONNECTED.
-- OV1: source identity and state remain UNKNOWN; no OV1 repository was located in the bounded search.
-- No engine data connections, trading results, health states, or live status are claimed. No source engine was modified, started, stopped, or tested.
+- No source-engine or runtime data was accessed during M010. Preserve the Futures workflow/report discrepancy, Polymarket schema-only state, and OV1 identity uncertainty documented in `docs/INTEGRATION_MATRIX.md`.
+- Runtime, freshness, market state, fills, orders, and trading outcomes remain UNKNOWN. No engine connection is claimed.
 
 ## Verified checks
 
+- `npm test` — PASS, 10/10.
+- `npm run lint` — PASS.
+- `npm run typecheck` — PASS.
+- `npm run build` — PASS; static `/` and `/_not-found` generated.
 - `py -3 scripts/validate_starter.py` — PASS.
-- `py -3 -m unittest discover -s tests -v` — PASS, 6 tests.
-- `py -3 scripts/missionctl.py status` — QO-M000 PASS; no campaign-wide authorization; QO-M010 receipt not yet recorded.
-- `py -3 scripts/missionctl.py next` — QO-M010 dependency-ready.
+- `py -3 -m unittest discover -s tests -v` — PASS, 6/6.
+- `py -3 scripts/missionctl.py status` — QO-M000 PASS; QO-M010 PASS with its receipt; QO-M020 PLANNED without a recorded receipt.
+- `py -3 scripts/missionctl.py next` — QO-M020 is dependency-ready.
+- Browser review covered the approved desktop/narrow sizes and light/dark states. Accessible names remain on compact navigation/export controls. Thai copy fits at 390px and 312px with 10px text and 19px line height; actual 125% browser zoom remains UNVERIFIED because the available browser controls cannot set zoom.
+- The local export interaction created `C:\Users\POOHXYZ\Downloads\quant-observatory-source-inventory.json`; its contents are repository/document records only. Whether a same-named file existed beforehand was not checked.
 
-Next: record the authorized QO-M010 per-mission receipt, start M010, and implement the locked-design application foundation.
+## Next authorized action
+
+Record QO-M020's per-mission receipt and start it only after confirming the M010 checkpoint. Recheck the bounded Futures `CURRENT_LOOP` source and any candidate artifact under the M020 read boundary. If no eligible artifact is still available, preserve UNKNOWN and report the blocker without substituting demo data or opening protected runtime data.

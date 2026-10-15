@@ -1,20 +1,36 @@
-# Quant Observatory — Starter Repository v2.0
+# Quant Observatory — Local Research Workstation
 
-**Status: STARTER_READY / NOT_CONNECTED / NOT_DEPLOYED.** 2026-10-16.
-Private local-first application for monitoring, analyzing and diagnosing three independent trading research engines. This starter is a real Git-ready source tree with an executable local **mission-control CLI**, validated design reference, agent roles and contracts; it is **not** a functioning Next.js trading dashboard yet. All engine connections are UNKNOWN until QO-M000.
+**Status: UI FOUNDATION IMPLEMENTED / NO VERIFIED FEEDS / NOT DEPLOYED.** 2026-10-16.
+Private local-first application for monitoring, analyzing and diagnosing three independent trading research engines. The Next.js shell follows the approved workstation design and presents the QO-M000 repository/document inventory. It has no engine adapters, runtime data, order endpoints, credentials, or performance figures. Engine runtime state and trading outcomes remain UNKNOWN.
 
-## Quick start (Windows PowerShell)
+## Run locally (Windows PowerShell)
 
-1. Extract ZIP under e.g. `C:\quant\quant-observatory`, with all files preserved.
-2. `cd C:\quant\quant-observatory`
-3. If extracted from ZIP, run `git init` and review `git status` before committing. A pre-initialized local Git repo is also supplied as the folder artifact; ZIP deliberately omits `.git` metadata for portability.
-4. `py -3 scripts\validate_starter.py`
-5. `py -3 -m unittest discover -s tests -v`
-6. `py -3 scripts\missionctl.py status`
-7. `py -3 scripts\missionctl.py next`
-8. Start Codex at this repository root and use `docs/handoffs/BOOTSTRAP_PROMPT.md` after reviewing the pending campaign permission. **Do not launch any mission automatically.**
+1. Use Node.js 20.9 or newer and npm.
+2. `cd C:\quant\quant-observatory-starter`
+3. `npm install`
+4. `npm run dev`
+5. Open `http://127.0.0.1:3000`.
 
-The starter needs only Python 3.11+ for validation/mission-control; no Node or market credentials. Next.js scaffold installation belongs to QO-M010 after QO-M000. Local-only; no cloud service, scheduler, agent daemon or trading runtime is started.
+The development and production server scripts bind to `127.0.0.1`. This starts only the local Observatory UI. It does not connect to, start, stop, or modify a source engine. Theme and chart color preferences are stored in browser local storage.
+
+## Checks
+
+```powershell
+npm test
+npm run lint
+npm run typecheck
+npm run build
+py -3 scripts\validate_starter.py
+py -3 -m unittest discover -s tests -v
+```
+
+## UI foundation scope
+
+- Overview and navigation shell with project filtering, search, status export, and local display settings.
+- Light and dark themes with editable semantic chart colors and reset-to-default behavior.
+- Empty chart, run, journal, and incident states that do not substitute demo values for source evidence.
+- Current integration snapshot limited to repository and document evidence recorded by QO-M000.
+- No charting library is installed yet; the chart panel remains a labeled empty canvas until M020 verifies an eligible data series and contract.
 
 ## Navigation — read narrowly
 
@@ -31,7 +47,7 @@ The starter needs only Python 3.11+ for validation/mission-control; no Node or m
 - `docs/QUALITY_GATES.md`: engineering/UX acceptance.
 - `docs/research/SOURCES_2026-10-16.md`: references and claims with qualifiers.
 - `docs/INTEGRATION_MATRIX.md`: verified/unverified interfaces (currently UNKNOWN).
-- `docs/PROJECT_STATUS.md`: current accepted starter state; no invented trading state.
+- `docs/PROJECT_STATUS.md`: current accepted application and mission state; no invented trading state.
 - `campaigns/foundation.json`: dependency-ordered multi-mission campaign (not authorized to execute by itself).
 - `missions/QO-Mxxx/{mission.json,MISSION.md,MISSION_REPORT.md}`: mission plans, execution output slots.
 - `scripts/missionctl.py`: *local metadata-only* lifecycle helper; it never invokes Codex or runs trading.
@@ -42,4 +58,4 @@ Source project strategy/risk decisions remain inside their repositories. UI is r
 
 ## What is and is not frozen
 
-Product purpose, owner safety boundaries and design DNA are locked; implementation details are proposals until tested. Improvement of bugs, accessibility or performance is allowed within design constraints; commercial expansion, auto-repair, auto-trading and public SaaS are excluded. The specification is designed for **small documented amendments**, not promises of zero updates forever.
+Product purpose, owner safety boundaries and design DNA are locked. Implementation choices are documented in mission reports and remain subject to verification. Improvement of bugs, accessibility or performance is allowed within design constraints; commercial expansion, auto-repair, auto-trading and public SaaS are excluded.
