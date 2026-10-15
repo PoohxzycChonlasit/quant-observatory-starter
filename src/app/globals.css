@@ -281,6 +281,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .status-verified { color: var(--accent-text); border-color: color-mix(in srgb, var(--series-up), var(--line) 55%); }
 .status-verified::before { content: "✓"; }
 .status-muted { color: var(--muted); }
+.status-stale, .status-blocked { border-style: dashed; color: var(--ink); }
+.status-stale::before { content: "~"; }
+.status-blocked::before { content: "!"; }
 
 .workspace-grid { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(290px, .92fr); gap: 10px; align-items: stretch; }
 .panel { min-width: 0; border: 1px solid var(--line-strong); background: var(--panel); }
@@ -289,6 +292,13 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .panel-heading .eyebrow, .ledger-heading .eyebrow { margin: 0 0 2px; }
 .panel-heading h2, .ledger-heading h2 { margin: 0; font: 700 14px/1.2 var(--mono); letter-spacing: -.025em; }
 .source-stamp { color: var(--muted); font: 8px var(--mono); letter-spacing: .035em; text-align: right; }
+.workflow-evidence-panel { margin-bottom: 10px; }
+.workflow-lead { margin: 0; padding: 11px 12px; color: var(--ink); font-size: 10px; line-height: 1.5; }
+.workflow-lead strong { font: 700 12px var(--mono); }
+.workflow-caveat { margin: 9px 12px 12px; padding: 8px 9px; border-left: 2px solid var(--series-options); background: var(--panel-alt); color: var(--muted); font-size: 9px; line-height: 1.5; }
+.workflow-empty { margin: 0; padding: 14px 12px; color: var(--muted); font-size: 10px; line-height: 1.5; }
+.workflow-empty p { margin: 4px 0 0; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .chart-toolbar { min-height: 39px; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 9px; border-bottom: 1px solid var(--line); background: var(--panel-alt); }
 .segmented-control { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border: 1px solid var(--line); background: var(--canvas); }
 .segmented-control button { min-height: 25px; padding: 3px 9px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); font-size: 9px; text-transform: uppercase; cursor: pointer; }
@@ -320,6 +330,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .inspector-summary { margin: 0; padding: 12px; color: var(--muted); font-size: 11px; line-height: 1.55; }
 .evidence-list { margin: 0; padding: 0 12px; }
 .evidence-list > div { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 7px; padding: 7px 0; border-top: 1px solid var(--line); }
+.workflow-evidence-list > div { grid-template-columns: 118px minmax(0, 1fr); }
 .evidence-list dt { color: var(--muted); font-size: 9px; }
 .evidence-list dd { min-width: 0; margin: 0; color: var(--ink); font-size: 9px; overflow-wrap: anywhere; }
 .mono-value { font-family: var(--mono); font-size: 8px !important; line-height: 1.45; overflow-wrap: anywhere; }
@@ -482,6 +493,7 @@ tbody tr:hover, tbody tr.selected-row { background: color-mix(in srgb, var(--ser
   .chart-panel { min-height: unset; }
   .chart-heading { align-items: flex-start; }
   .source-stamp { max-width: 115px; line-height: 1.35; }
+  .workflow-evidence-list > div { grid-template-columns: 82px minmax(0, 1fr); }
   .chart-toolbar { align-items: flex-start; flex-direction: column; }
   .chart-canvas { min-height: 275px; height: 275px; }
   .chart-empty-copy { width: 86%; padding: 15px 10px; }

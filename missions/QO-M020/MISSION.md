@@ -1,6 +1,6 @@
 # QO-M020 — First Verified Data Vertical Slice
 
-Status: **PLANNED — authorization NOT GRANTED.** Dependencies: QO-M010.
+Status: **PASS — bounded governance-status vertical slice verified under the QO-FOUNDATION-001 operator prompt (receipt recorded in missionctl).** Dependencies: QO-M010, PASS.
 
 ## Objective
 Ingest one authorized source export through validated read-only adapter and display evidence in UI.

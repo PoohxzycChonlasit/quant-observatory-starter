@@ -10,6 +10,11 @@ import {
   type ReactNode,
 } from "react";
 import {
+  createWorkflowFailureResponse,
+  validateWorkflowResponse,
+} from "@/lib/futures-workflow-contract.js";
+import { buildSourceInventoryExport } from "@/lib/source-inventory-export.js";
+import {
   LOCKED_PALETTES,
   createPreferenceStore,
   normalizePalette,
@@ -33,6 +38,8 @@ type SectionId =
 type LedgerTab = "sources" | "runs" | "incidents";
 type WorkspaceTab = "chart" | "evidence";
 type ChartPalette = { up: string; down: string; polymarket: string; options: string };
+type WorkflowStatusResponse = ReturnType<typeof validateWorkflowResponse>;
+type WorkflowReadState = { status: "loading" } | { status: "ready"; response: WorkflowStatusResponse };
 
 type SourceRecord = {
   id: ProjectId;
@@ -205,7 +212,7 @@ const EMPTY_MESSAGES: Partial<Record<SectionId, { title: string; body: string }>
   },
 };
 
-function StatusLabel({ children, tone = "unknown" }: { children: ReactNode; tone?: "unknown" | "muted" | "verified" }) {
+function StatusLabel({ children, tone = "unknown" }: { children: ReactNode; tone?: "unknown" | "muted" | "verified" | "stale" | "blocked" }) {
   return <span className={`status-label status-${tone}`}>{children}</span>;
 }
 
@@ -234,7 +241,30 @@ export default function ObservatoryShell() {
   const [searchQuery, setSearchQuery] = useState("");
   const [ledgerTab, setLedgerTab] = useState<LedgerTab>("sources");
   const [workspaceTab, setWorkspaceTab] = useState<WorkspaceTab>("chart");
+  const [workflowRead, setWorkflowRead] = useState<WorkflowReadState>({ status: "loading" });
   const searchRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/futures/workflow-status", { cache: "no-store" })
+      .then((response) => {
+        if (!response.ok) throw new Error("Workflow status route unavailable.");
+        return response.json();
+      })
+      .then((payload: unknown) => validateWorkflowResponse(payload))
+      .then((response) => {
+        if (active) setWorkflowRead({ status: "ready", response });
+      })
+      .catch(() => {
+        if (active) {
+          setWorkflowRead({
+            status: "ready",
+            response: createWorkflowFailureResponse("UNKNOWN", "SOURCE_UNAVAILABLE"),
+          });
+        }
+      });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
@@ -294,14 +324,15 @@ export default function ObservatoryShell() {
   }
 
   function exportSourceSnapshot() {
-    const payload = {
-      format: "quant-observatory-source-inventory-v1",
+    const workflowEvidence = workflowRead.status === "ready"
+      ? workflowRead.response
+      : createWorkflowFailureResponse("UNKNOWN", "SOURCE_UNAVAILABLE");
+    const payload = buildSourceInventoryExport({
       exportedAt: new Date().toISOString(),
-      evidenceCheckedAt: REVIEWED_AT,
       selectedProject: projectFilter,
-      note: "Repository and document evidence only. This export contains no runtime, market, order, fill, or performance data.",
       sources: SOURCES.filter((source) => projectFilter === "all" || source.id === projectFilter),
-    };
+      workflowEvidence,
+    });
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -309,6 +340,58 @@ export default function ObservatoryShell() {
     link.download = "quant-observatory-source-inventory.json";
     link.click();
     URL.revokeObjectURL(url);
+  }
+
+  function renderWorkflowEvidence() {
+    const response = workflowRead.status === "ready" ? workflowRead.response : null;
+    const observation = response?.observation ?? null;
+    const status = response?.status ?? "UNKNOWN";
+    const tone = status === "VERIFIED" ? "verified" : status === "STALE" ? "stale" : status === "BLOCKED" ? "blocked" : "unknown";
+    return (
+      <section className="panel workflow-evidence-panel" aria-labelledby="workflow-evidence-title">
+        <div className="panel-heading">
+          <div><p className="eyebrow">FUTURES · GOVERNANCE ONLY</p><h2 id="workflow-evidence-title">Workflow evidence</h2></div>
+          <StatusLabel tone={workflowRead.status === "loading" ? "unknown" : tone}>
+            {workflowRead.status === "loading" ? "CHECKING SOURCE" : status}
+          </StatusLabel>
+        </div>
+        <span className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">
+          {workflowRead.status === "loading"
+            ? "Checking the approved Futures workflow document."
+            : status === "VERIFIED"
+              ? `Source document verification complete. It records ${observation?.workflow_state ?? "an unknown state"}; freshness and runtime remain unknown.`
+              : status === "STALE"
+                ? "The source document is stale. It does not establish current workflow state."
+                : status === "BLOCKED"
+                  ? "Source verification is blocked. No workflow claim is displayed."
+                  : "Workflow state is unknown. No verified source record is available."}
+        </span>
+        {workflowRead.status === "loading" ? (
+          <p className="workflow-empty" role="status">Checking the allowlisted committed source record. Runtime remains UNKNOWN.</p>
+        ) : observation ? (
+          <>
+            <p className="workflow-lead">{status === "STALE" ? "The stale source document records workflow state " : "The validated source document records workflow state "}<strong>{observation.workflow_state}</strong> for <span className="mono-value">{observation.task_id}</span>.</p>
+            <dl className="evidence-list workflow-evidence-list">
+              <div><dt>Source</dt><dd>Adaptive Futures · main</dd></div>
+              <div><dt>Repository HEAD</dt><dd className="mono-value">{observation.source_repo_sha}</dd></div>
+              <div><dt>Artifact</dt><dd className="mono-value">{observation.source_artifact_path}</dd></div>
+              <div><dt>Artifact SHA-256</dt><dd className="mono-value">{observation.source_artifact_sha256}</dd></div>
+              <div><dt>Source time</dt><dd className="mono-value">{observation.source_timestamp_utc ?? "UNKNOWN · not present in source record"}</dd></div>
+              <div><dt>Observed</dt><dd className="mono-value">{observation.observed_at_utc}</dd></div>
+              <div><dt>Ingested</dt><dd className="mono-value">{observation.ingested_at_utc}</dd></div>
+              <div><dt>Freshness</dt><dd><StatusLabel>{observation.freshness_status}</StatusLabel></dd></div>
+              <div><dt>Runtime</dt><dd><StatusLabel>{observation.runtime_status}</StatusLabel></dd></div>
+            </dl>
+            <p className="workflow-caveat">{status === "STALE" ? "This stale record does not establish current workflow state. " : "This verifies only the state recorded in this committed governance document. "}M000 notes the older linked report remains IN_PROGRESS / remote_verified=false; its deliverables are UNVERIFIED. Runtime, market activity, and trading outcomes remain UNKNOWN.</p>
+          </>
+        ) : (
+          <div className="workflow-empty" role="status">
+            <strong>{status === "BLOCKED" ? "Source verification is blocked" : status === "STALE" ? "Source record is stale" : "Workflow state is unknown"}</strong>
+            <p>{status === "BLOCKED" ? "The source failed validation; no workflow claim is displayed." : "No current workflow claim is displayed without a valid source record."} Runtime and trading outcomes remain UNKNOWN.</p>
+          </div>
+        )}
+      </section>
+    );
   }
 
   function renderChartWorkspace() {
@@ -469,8 +552,8 @@ export default function ObservatoryShell() {
         </section>
         <section className="panel settings-panel safety-panel">
           <div className="panel-heading"><div><p className="eyebrow">SOURCE POLICY</p><h2>Read-only by design</h2></div><span className="safety-symbol" aria-hidden="true">◇</span></div>
-          <p className="settings-help">This foundation has no engine adapters, order endpoints, wallets, or credentials. Browser preferences do not modify source projects.</p>
-          <div className="safety-lines"><span>ENGINE CONNECTIONS <strong>0</strong></span><span>ORDER ACTIONS <strong>NOT AVAILABLE</strong></span><span>RUNTIME CLAIMS <strong>UNKNOWN</strong></span></div>
+          <p className="settings-help">One allowlisted read-only adapter reads a Futures governance status document. There is no market or runtime adapter, order endpoint, wallet, or credential connection. Browser preferences do not modify source projects.</p>
+          <div className="safety-lines"><span>RUNTIME DATA FEEDS <strong>0</strong></span><span>ORDER ACTIONS <strong>NOT AVAILABLE</strong></span><span>RUNTIME CLAIMS <strong>UNKNOWN</strong></span></div>
         </section>
       </div>
     );
@@ -480,7 +563,7 @@ export default function ObservatoryShell() {
     const missions = [
       { id: "QO-M000", title: "Source truth & harness reconciliation", status: "PASS", detail: "Source map complete · no engine data connection" },
       { id: "QO-M010", title: "Next.js foundation & locked design", status: "PASS", detail: "Local UI shell and focused checks verified" },
-      { id: "QO-M020", title: "First verified data integration", status: "WAITING", detail: "M010 passed; source eligibility must be rechecked" },
+      { id: "QO-M020", title: "First verified data integration", status: "PASS", detail: "Governance-only source path verified · runtime remains UNKNOWN" },
     ];
     return (
       <section className="panel mission-panel">
@@ -515,7 +598,7 @@ export default function ObservatoryShell() {
     if (section === "missions") return renderMissionStatus();
     if (section === "reports") return renderReportReferences();
     if (section === "overview" || section === "terminal") {
-      return <>{renderChartWorkspace()}{renderSourceLedger()}</>;
+      return <>{section === "overview" && renderWorkflowEvidence()}{renderChartWorkspace()}{renderSourceLedger()}</>;
     }
     const empty = EMPTY_MESSAGES[section];
     return empty ? <section className="panel standalone-empty"><EmptyModule glyph={section === "incidents" ? "△" : "∅"} title={empty.title} body={empty.body} /></section> : null;
