@@ -1,6 +1,6 @@
 # QO-M050 — Diagnostics & AI Mission Monitoring
 
-Status: **PLANNED — authorization NOT GRANTED.** Dependencies: QO-M040.
+Status: **CLOSED — PASS** in `MISSION_REPORT.md` for the separately authorized `QO-DIAGNOSTICS-001 / QO-M050` mission. QO-M060+ remain unauthorized. Dependencies: QO-M040.
 
 ## Objective
 Implement incidents, decision-trace explorer, mission/agent receipts and alerts based on real events.
