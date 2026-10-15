@@ -9,7 +9,7 @@ Status: **PASS**
 - `missionctl` start: `2026-10-15T21:42:12Z`; final report time recorded at closeout below. QO-M030 was the only active mission. QO-M040+ was not started.
 - Elapsed execution was approximately 27 minutes at final verification. The CLI did not expose token usage; the production build ran as the only heavy operation, and temporary local servers were stopped after testing.
 - The local `missionctl` loader is hardcoded to `campaigns/foundation.json` and campaign ID `QO-FOUNDATION-001`. The new receipt and QO-M030 lifecycle are recorded in its existing runtime; prior mission history and campaign identity were not rewritten. This limitation is reflected in `docs/PROJECT_STATUS.md`.
-- Repo branch / HEAD: `main`, starting clean HEAD `1cd65d9bc7fc974c2d8e3c42191c3afb39c4943d`. M030 changes were committed locally after verification; the post-commit tree was checked clean. The final tip is included in the task completion handoff.
+- Repo branch / HEAD: `main`, starting clean HEAD `1cd65d9bc7fc974c2d8e3c42191c3afb39c4943d`. The M030 implementation commit is `3e2ad11eb4fd65d8ec4f4a4e1711d17c05a284c3`; its post-commit tree was checked clean. The final closeout HEAD and clean status are recorded in the task completion handoff.
 
 ## What changed
 
@@ -48,7 +48,7 @@ The external Polymarket data workspace, protected shadow worktrees, protected ou
 - `BLOCKED` response semantics and visual presentation were checked using the local fixture proxy. Actual browser zoom at 125% is `UNVERIFIED` because the available browser control only supports viewport override, not browser zoom.
 - Security and UI read-only reviews completed. Their recommendations informed the fixed-source treatment, explicit unknowns, source-detail view and responsive review; they did not access or modify source engines.
 
-## Evidence files / SHAs
+## Evidence files/SHAs
 
 - `src/lib/global-monitor-contract.js` — exact status fields, project set, relative path allowlists, timestamps and response validation.
 - `src/lib/global-monitor-adapter.js` and `src/lib/polymarket-contract-adapter.js` — Futures mapping, fixed Polymarket read scope, Git blob binding and fail-closed validation.
@@ -57,6 +57,11 @@ The external Polymarket data workspace, protected shadow worktrees, protected ou
 - `tests/global-monitor.test.mjs` and `tests/futures-workflow-contract.test.mjs` — new contract/security coverage and preserved M020 regressions.
 - `docs/contracts/GLOBAL_MONITOR_V1.md`, `docs/INTEGRATION_MATRIX.md`, `docs/PROJECT_STATUS.md` — durable contract and current source/evidence map.
 - External source HEADs and SHA-256 references are listed above and in `docs/INTEGRATION_MATRIX.md`. The exact final Observatory Git tip is in the task completion handoff; no remote was configured and no push was attempted.
+
+## Repo branch / HEAD
+
+- Branch: `main`. Starting clean HEAD: `1cd65d9bc7fc974c2d8e3c42191c3afb39c4943d`.
+- M030 implementation commit: `3e2ad11eb4fd65d8ec4f4a4e1711d17c05a284c3`; the worktree was clean after that commit. A report-only correction aligns this report with the mission closeout validator. The final closeout HEAD and its clean post-commit status are recorded in the task completion handoff.
 
 ## Remaining risk and handoff
 
