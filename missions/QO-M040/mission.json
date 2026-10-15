@@ -1,0 +1,18 @@
+{
+  "mission_id": "QO-M040",
+  "title": "Analytics, Journal & Reports",
+  "dependencies": [
+    "QO-M030"
+  ],
+  "initial_status": "PLANNED",
+  "approval": "NOT_GRANTED",
+  "objective": "Implement research-run inspector, historical journals, charts and MD/CSV reports from verified read model.",
+  "deliverables": "Queryable filterable reports tied to source SHA.",
+  "prohibited": "Do not aggregate incompatible trading modes or venues.",
+  "source_head": "UNKNOWN",
+  "budget": {
+    "heavy_concurrency": 1,
+    "read_only_subagents": 2,
+    "max_wall_minutes_proposal": 120
+  }
+}

@@ -1,0 +1,7 @@
+# Proposed project-local Codex subagents; verify effective settings in QO-M000.
+# No main `model` override. No permissions/sandbox overrides. No paid jobs.
+[agents]
+enabled = true
+max_concurrent_threads_per_session = 2
+default_subagent_model = "gpt-6.1-sol"
+default_subagent_reasoning_effort = "low"

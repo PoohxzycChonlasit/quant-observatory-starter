@@ -1,0 +1,18 @@
+{
+  "mission_id": "QO-M060",
+  "title": "Qualified Replay/Simulation Viewer",
+  "dependencies": [
+    "QO-M050"
+  ],
+  "initial_status": "PLANNED",
+  "approval": "NOT_GRANTED",
+  "objective": "Connect engine-owned verified historical replay/paper outputs when project gates permit.",
+  "deliverables": "Event-consistent replay with source mode and fill assumptions.",
+  "prohibited": "No fresh paper campaign, live order, protected outcome or new simulator invented.",
+  "source_head": "UNKNOWN",
+  "budget": {
+    "heavy_concurrency": 1,
+    "read_only_subagents": 2,
+    "max_wall_minutes_proposal": 120
+  }
+}

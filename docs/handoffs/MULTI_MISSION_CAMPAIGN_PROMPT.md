@@ -1,0 +1,3 @@
+# Operator handoff: bounded multi-mission campaign (requires separate authorization)
+
+> Execute only the mission IDs explicitly authorized by the owner in campaigns/foundation.json. Select the next dependency-ready mission; complete bounded subtasks, delegate independent read-heavy investigations, keep a single implementation writer, verify outputs and save checkpoint/MISSION_REPORT.md before continuing to the next approved item. Stop on owner gates, budget exhaustion, missing evidence, failed safety checks or STOP. No live trading, protected outcomes, paper promotion, engine modifications or risky Git operations. Source project scientific contracts remain authoritative. Do not interpret this template as blanket authorization for the entire campaign.

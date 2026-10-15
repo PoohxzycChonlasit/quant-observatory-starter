@@ -1,0 +1,16 @@
+{
+  "mission_id": "QO-M000",
+  "title": "Source Truth & Harness Reconciliation",
+  "dependencies": [],
+  "initial_status": "PLANNED",
+  "approval": "NOT_GRANTED",
+  "objective": "Verify source-repo identity, latest accepted evidence, existing harness mechanisms and smallest genuine read-only adapter boundary.",
+  "deliverables": "Source truth register, integration matrix, research permissions, next vertical slice handoff.",
+  "prohibited": "No source repo modification, no protected evidence, no new captures or heavy tests.",
+  "source_head": "UNKNOWN",
+  "budget": {
+    "heavy_concurrency": 1,
+    "read_only_subagents": 2,
+    "max_wall_minutes_proposal": 120
+  }
+}

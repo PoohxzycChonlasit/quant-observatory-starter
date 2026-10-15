@@ -1,0 +1,5 @@
+# Operator handoff: starting Codex safely
+
+Copy the text below to Codex **only after** extracting the repository and choosing an approved mission/campaign. The command is provided as an instruction, not as an autonomous schedule.
+
+> Open this Quant Observatory repository. Read AGENTS.md, docs/PROJECT_STATUS.md, docs/SECURITY_GATES.md and missions/QO-M000/MISSION.md. Inspect the current local Git state and effective Codex agent config; don't modify any source trading repo. Confirm Mission QO-M000's authority and scope before proceeding. You may delegate independent, read-only source mapping to at most two Sol 6.1 Low reviewers if available, and integrate the findings yourself. Complete only the authorized mission and write missions/QO-M000/MISSION_REPORT.md with exact source files, SHAs, test commands/results, unknowns and next handoff. If runtime/client settings or source permissions are unclear, stop at the blocker instead of guessing. Do not launch collectors, market data downloads, paper/live trades, or heavy backtests.

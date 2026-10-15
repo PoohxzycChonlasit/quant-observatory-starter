@@ -1,0 +1,18 @@
+{
+  "mission_id": "QO-M020",
+  "title": "First Verified Data Vertical Slice",
+  "dependencies": [
+    "QO-M010"
+  ],
+  "initial_status": "PLANNED",
+  "approval": "NOT_GRANTED",
+  "objective": "Ingest one authorized source export through validated read-only adapter and display evidence in UI.",
+  "deliverables": "One project overview with provenance, test and export validation.",
+  "prohibited": "No writes to bot repo and no speculative fills/performance.",
+  "source_head": "UNKNOWN",
+  "budget": {
+    "heavy_concurrency": 1,
+    "read_only_subagents": 2,
+    "max_wall_minutes_proposal": 120
+  }
+}

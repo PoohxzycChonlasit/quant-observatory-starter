@@ -1,0 +1,18 @@
+{
+  "mission_id": "QO-M010",
+  "title": "Frontend Scaffold & Locked Design",
+  "dependencies": [
+    "QO-M000"
+  ],
+  "initial_status": "PLANNED",
+  "approval": "NOT_GRANTED",
+  "objective": "Create Next.js shell and design tokens based on locked UI, accessible Light/Dark mode and truthful empty states.",
+  "deliverables": "Working UI shell, theme tests, screenshot review.",
+  "prohibited": "No fake LIVE labels; no engine connectivity; do not redraw approved design.",
+  "source_head": "UNKNOWN",
+  "budget": {
+    "heavy_concurrency": 1,
+    "read_only_subagents": 2,
+    "max_wall_minutes_proposal": 120
+  }
+}

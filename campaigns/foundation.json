@@ -1,0 +1,25 @@
+{
+  "campaign_id": "QO-FOUNDATION-001",
+  "name": "Personal Observatory foundation",
+  "status": "PLANNED",
+  "owner_authorized": false,
+  "authorization_receipt": null,
+  "max_heavy_concurrency": 1,
+  "max_read_only_subagents": 2,
+  "allow_live_orders": false,
+  "allow_source_engine_edits": false,
+  "allow_protected_datasets": false,
+  "allow_paper_promotion": false,
+  "allow_public_deploy": false,
+  "stop_on_owner_gate": true,
+  "missions": [
+    "QO-M000",
+    "QO-M010",
+    "QO-M020",
+    "QO-M030",
+    "QO-M040",
+    "QO-M050",
+    "QO-M060",
+    "QO-M070"
+  ]
+}

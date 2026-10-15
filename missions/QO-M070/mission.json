@@ -1,0 +1,18 @@
+{
+  "mission_id": "QO-M070",
+  "title": "Performance, Security & UX Acceptance",
+  "dependencies": [
+    "QO-M050"
+  ],
+  "initial_status": "PLANNED",
+  "approval": "NOT_GRANTED",
+  "objective": "Browser performance, accessibility, Thai/English, responsiveness, source integrity and regression review.",
+  "deliverables": "Screenshot/test evidence, security review, handoff for personal use.",
+  "prohibited": "No public deployment or trading permission.",
+  "source_head": "UNKNOWN",
+  "budget": {
+    "heavy_concurrency": 1,
+    "read_only_subagents": 2,
+    "max_wall_minutes_proposal": 120
+  }
+}

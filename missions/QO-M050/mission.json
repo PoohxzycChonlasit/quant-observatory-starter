@@ -1,0 +1,18 @@
+{
+  "mission_id": "QO-M050",
+  "title": "Diagnostics & AI Mission Monitoring",
+  "dependencies": [
+    "QO-M040"
+  ],
+  "initial_status": "PLANNED",
+  "approval": "NOT_GRANTED",
+  "objective": "Implement incidents, decision-trace explorer, mission/agent receipts and alerts based on real events.",
+  "deliverables": "One evidenced diagnostic report and mission timeline.",
+  "prohibited": "No autonomous strategy repair or token estimates presented as measurement.",
+  "source_head": "UNKNOWN",
+  "budget": {
+    "heavy_concurrency": 1,
+    "read_only_subagents": 2,
+    "max_wall_minutes_proposal": 120
+  }
+}

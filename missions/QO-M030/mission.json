@@ -1,0 +1,18 @@
+{
+  "mission_id": "QO-M030",
+  "title": "Three-Engine Monitoring",
+  "dependencies": [
+    "QO-M020"
+  ],
+  "initial_status": "PLANNED",
+  "approval": "NOT_GRANTED",
+  "objective": "Read-only integration to remaining two engines, explicit UNKNOWN/STALE handling.",
+  "deliverables": "Global monitor with 3 project status sources and audit trail.",
+  "prohibited": "Preserve each engine research gates; unknown not live.",
+  "source_head": "UNKNOWN",
+  "budget": {
+    "heavy_concurrency": 1,
+    "read_only_subagents": 2,
+    "max_wall_minutes_proposal": 120
+  }
+}

@@ -1,0 +1,27 @@
+# Node / Next.js (future)
+node_modules/
+.next/
+out/
+dist/
+coverage/
+*.tsbuildinfo
+# Runtime / credentials / data
+.env
+.env.*
+!.env.example
+*.sqlite
+*.sqlite3
+*.db
+__pycache__/
+.pytest_cache/
+*.pyc
+.harness_runtime/
+*.log
+*.key
+*.pem
+*.p12
+# editor/OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
