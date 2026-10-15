@@ -11,7 +11,7 @@ Status: **PASS** — the local UI foundation and its focused checks are complete
 
 - Observatory branch: `main`.
 - M010 started from the clean M000 checkpoint `5d3670ea65c921b4087ef036cb764054c346a0d1`. The parent `C:\quant` checkout has unrelated dirty state; this isolated starter repository did not.
-- No remote is configured. Changes are intended for a local checkpoint commit only.
+- M010 implementation checkpoint commit: `3223dc86c7e6617f1fe7f1521b957bed246f1e5a` on `main`. No remote is configured.
 
 ## Objective and scope
 

@@ -10,7 +10,7 @@
 
 ## Repository and application
 
-- Local repo branch `main`; M010 started from the clean M000 checkpoint `5d3670ea65c921b4087ef036cb764054c346a0d1`. M010 changes are verified and awaiting their local checkpoint commit; no remote is configured.
+- Local repo branch `main`; M010 started from the clean M000 checkpoint `5d3670ea65c921b4087ef036cb764054c346a0d1` and its verified implementation checkpoint is `3223dc86c7e6617f1fe7f1521b957bed246f1e5a`. No remote is configured.
 - The Next.js foundation uses Next 16.4.0, React 19.3.1, TypeScript 5.9.3, and ESLint 10.12.0. It runs locally on loopback only.
 - The app presents repository/document evidence from M000. It has no engine adapters, runtime data, order endpoints, credentials, or trading performance. The chart remains empty until a future mission accepts an eligible series and contract.
 - `missionctl` is a metadata-only lifecycle helper; it does not control Codex, source engines, or trades.
