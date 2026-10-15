@@ -1,4 +1,4 @@
-# Integration matrix — updated by QO-M030
+# Integration matrix — current through QO-M060
 
 Source snapshot checked at `2026-10-15T22:09:14.705Z` (2026-10-16 05:09:14.705 +07). This matrix records committed document/schema evidence only. Workflow, research, freshness, runtime, market state and trading outcomes are independent fields; unsupported values remain `UNKNOWN`.
 
@@ -52,3 +52,15 @@ QO-M040 adds derived workspaces over the accepted M030 status and a fixed set of
 - Mission reports and diagnostic exports are derived documents. Their declared statuses do not become independent completion proof. M050 report integrity is indexed by SHA-256; source timestamps for local reports remain `null`.
 - M050 did not modify or execute any source trading repository and did not activate a collector, order path, market data source, protected outcome, or external notification. The existing Futures Git metadata/index race remains; the local report and mission file adapters also cannot atomically exclude a hostile concurrent replacement of a path ancestor.
 - The local authorization receipt authorizes `QO-DIAGNOSTICS-001 / QO-M050` only. No QO-M060 or later work is started by this mission.
+
+## QO-M060 verified replay and backtest research
+
+- The accepted source snapshot at the top of this matrix is reused as-is; QO-M060 did not re-read source repositories or refresh their revisions. The detailed per-candidate classifications and exact accepted bases are in `missions/QO-M060/SOURCE_ELIGIBILITY_MATRIX.md`.
+- No historical candle series, timestamped strategy decision, run/metric, order/fill/event instance, simulation configuration, or replay dataset provenance is `ELIGIBLE` for any of the three projects. Missing instances remain `UNKNOWN`; explicitly protected/unapproved surfaces remain `BLOCKED`; approved workflow/schema documents are `NOT_APPLICABLE` as replay records.
+- `docs/contracts/REPLAY_V1.md` defines `qo.replay-dataset.v1` and `qo.replay-workspace.v1`. `src/lib/replay-contract.js` has an empty fixed production source-path allowlist for all three projects. No replay source adapter, read endpoint, or source repository path was added.
+- Replay and Backtest UI uses the existing locked shell and report index. It displays the three-engine eligibility table, explicit `UNKNOWN` data classes, a no-data chart/timeline, disabled controls, and an empty backtest run table. It does not calculate PnL or surface fixture values.
+- The replay contract validator enforces source/project identity, fixed allowlist membership, exact SHA-256 input equality, 5 MiB and record-count limits, canonical UTC times, event/candle association, and ordered finite OHLC records. Candle times are close times; each event association must fall in the exact half-open `[close - resolution, close)` interval, even across gaps or at the final row. Cursor selection reveals a candle's OHLC only once its close is at or before the cursor, reveals events only at their source time, and defers a future associated close timestamp. The validator's positive fixtures are in-memory test values, not an admitted dataset.
+- The local report index now covers QO-M060 plus its source eligibility and replay validation reports, all through fixed Observatory-local paths and digest-bound reads. These local document hashes are not source-data provenance.
+- `missionctl --campaign-id QO-REPLAY-RESEARCH-001` is restricted to `QO-M060`, uses one heavy-concurrency slot, and keeps source writes, protected datasets, live orders, paper promotion, and public deployment false. Shared mission history remains `QO-FOUNDATION-001`; the asserted receipt is stored separately. The Mission Center shows M060 state and QO-M070 `OUT_OF_SCOPE`.
+- No source engine, collector, market feed, trading action, credential, wallet, protected outcome, or restricted dataset was accessed, executed, or modified. No QO-M070+ work began.
+- Full Replay Integration is not verified without an eligible source and is not claimed as `PASS`; the M060 bounded source-blocked result is `PARTIAL`.

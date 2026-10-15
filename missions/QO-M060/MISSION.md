@@ -1,22 +1,24 @@
-# QO-M060 — Qualified Replay/Simulation Viewer
+# QO-M060 — Verified Replay & Backtest Integration
 
-Status: **PLANNED — authorization NOT GRANTED.** Dependencies: QO-M050.
+Status: **AUTHORIZED for QO-M060 only** by the current owner-pasted receipt. The manifest remains `owner_authorized: false`; `missionctl` records an asserted receipt and does not authenticate identity.
 
 ## Objective
-Connect engine-owned verified historical replay/paper outputs when project gates permit.
+Connect engine-owned verified historical replay/backtest evidence where an approved fixed read surface exists. If no eligible historical artifact exists, implement the bounded source-blocked path with a typed contract, validation, truthful empty states, and a safe read-only workspace.
 
-## Expected output
-Event-consistent replay with source mode and fill assumptions.
+## Scope and boundaries
+- Campaign: `QO-REPLAY-RESEARCH-001`; mission: `QO-M060`; dependency: accepted QO-M050.
+- Only the Observatory repository may be changed. Reuse accepted source inventories; do not guess paths or inspect protected repositories, shadow worktrees, restricted outcomes, credentials, or external data.
+- No source engine execution or mutation, live/paper campaign, orders, market collection, fabricated candles/events/PnL, public deployment, or QO-M070+ work.
+- A governance document or schema is not a historical data instance. Missing evidence stays `UNKNOWN`; inaccessible protected evidence is `BLOCKED`.
 
-## Non-negotiable boundary
-No fresh paper campaign, live order, protected outcome or new simulator invented. General constraints from `AGENTS.md` and `docs/SECURITY_GATES.md` remain in force.
+## Deliverables
+- `SOURCE_ELIGIBILITY_MATRIX.md` with exact accepted evidence and `ELIGIBLE`, `BLOCKED`, `UNKNOWN`, or `NOT_APPLICABLE` classifications.
+- Versioned replay contract and validation report, including ordering, time alignment, provenance, bounds, fixed-path behavior, and future-data leakage checks.
+- A locked-design Replay/Backtest workspace that keeps controls unavailable until eligible source records exist.
+- Updated integration matrix, project status, mission/report records, focused tests, independent review, and local commits.
 
-## Verification and acceptance
-- Record inspected source paths and exact version/Git SHA; UNKNOWN when unavailable.
-- Provide command/test evidence relevant to output, include counterexamples or failures.
-- Deliver mission-specific `MISSION_REPORT.md` and update `docs/PROJECT_STATUS.md` **only with verified results**.
-- Use single integrator, selective read-only specialist reviews, bounded resource budget.
-- Don't claim PASS merely because files exist. STOP if authority or source access is unsafe.
+## Acceptance
+Full PASS requires at least one owner-approved historical dataset, a read-only adapter, verified provenance, reproducible replay, correct event/time alignment, and all required regression/security/UX checks. If no eligible source exists, close PARTIAL or BLOCKED; do not claim replay integration PASS.
 
-## Handoff
-After verification report PASS/PARTIAL/BLOCKED/FAIL and propose at most one bounded next mission (or next approved item in a separately authorized campaign).
+## Verification and handoff
+Run the checks in the owner request, record exact results and remaining limits in `MISSION_REPORT.md`, and stop after QO-M060. The smallest follow-up owner action is to approve one exact historical artifact and its fixed repository identity/path/hash, source mode, time semantics, and any fill assumptions.

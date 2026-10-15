@@ -1,13 +1,13 @@
 {
   "mission_id": "QO-M060",
-  "title": "Qualified Replay/Simulation Viewer",
+  "title": "Verified Replay & Backtest Integration",
   "dependencies": [
     "QO-M050"
   ],
   "initial_status": "PLANNED",
-  "approval": "NOT_GRANTED",
-  "objective": "Connect engine-owned verified historical replay/paper outputs when project gates permit.",
-  "deliverables": "Event-consistent replay with source mode and fill assumptions.",
+  "approval": "RECEIPT_RECORDED_SEPARATELY",
+  "objective": "Integrate eligible source-backed replay and backtest evidence, or implement a truthful source-blocked contract and workspace.",
+  "deliverables": "Source eligibility matrix, versioned replay contract and validation report, read-only Replay/Backtest workspace, updated project status and mission report.",
   "prohibited": "No fresh paper campaign, live order, protected outcome or new simulator invented.",
   "source_head": "UNKNOWN",
   "budget": {

@@ -74,6 +74,32 @@ class MissionPolicyTests(unittest.TestCase):
         path.write_text(json.dumps(dict(original,allow_live_orders=True)),encoding='utf8')
         with self.assertRaisesRegex(ValueError,'unsafe capability or policy'):
             missionctl.load(self.root,'QO-DIAGNOSTICS-001')
+    def test_replay_research_campaign_is_fixed_to_m060_and_unauthorized(self):
+        campaign, missions=missionctl.load(self.root,'QO-REPLAY-RESEARCH-001')
+        self.assertEqual(campaign['missions'],['QO-M060'])
+        self.assertEqual(list(missions),['QO-M060'])
+        self.assertIs(campaign['owner_authorized'],False)
+        self.assertEqual(missions['QO-M060']['dependencies'],['QO-M050'])
+        path=self.root/'campaigns/replay-research.json'
+        original=json.loads(path.read_text(encoding='utf8'))
+        path.write_text(json.dumps(dict(original,missions=['QO-M070'])),encoding='utf8')
+        with self.assertRaisesRegex(ValueError,'restricted to QO-M060'):
+            missionctl.load(self.root,'QO-REPLAY-RESEARCH-001')
+        path.write_text(json.dumps(dict(original,allow_protected_datasets=True)),encoding='utf8')
+        with self.assertRaisesRegex(ValueError,'unsafe capability or policy'):
+            missionctl.load(self.root,'QO-REPLAY-RESEARCH-001')
+    def test_replay_receipt_and_start_keep_shared_foundation_history(self):
+        import argparse
+        self.s['missions']['QO-M050']={'status':'PASS','campaign_id':'QO-DIAGNOSTICS-001'}
+        missionctl.write_atomic(self.root/'.harness_runtime/mission_state.json',self.s)
+        receipt='QO-REPLAY-RESEARCH-001 user-pasted attachment test authorizes QO-M060 only'
+        missionctl.execute(self.root,argparse.Namespace(action='authorize',id='QO-M060',receipt=receipt,campaign_id='QO-REPLAY-RESEARCH-001'))
+        missionctl.execute(self.root,argparse.Namespace(action='start',id='QO-M060',campaign_id='QO-REPLAY-RESEARCH-001'))
+        state=missionctl.read_state(self.root,missionctl.load(self.root,'QO-REPLAY-RESEARCH-001')[0])
+        self.assertEqual(state['campaign_id'],'QO-FOUNDATION-001')
+        self.assertEqual(state['authorizations']['QO-M060']['campaign_id'],'QO-REPLAY-RESEARCH-001')
+        self.assertEqual(state['missions']['QO-M060']['campaign_id'],'QO-REPLAY-RESEARCH-001')
+        self.assertEqual(missionctl.mission_status(state,'QO-M070'),'PLANNED')
     def test_explicit_diagnostics_receipt_preserves_foundation_history(self):
         import argparse
         receipt='QO-DIAGNOSTICS-001 user-pasted attachment test authorizes QO-M050 only'

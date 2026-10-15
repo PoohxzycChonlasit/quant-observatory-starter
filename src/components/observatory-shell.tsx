@@ -187,13 +187,6 @@ const SECTION_COPY: Record<SectionId, { title: string; kicker: string; descripti
   },
 };
 
-const EMPTY_MESSAGES: Partial<Record<SectionId, { title: string; body: string }>> = {
-  replay: {
-    title: "No replay artifact accepted",
-    body: "The Observatory has not loaded an engine-owned replay or backtest. This panel will stay empty until a source artifact passes the read-only contract.",
-  },
-};
-
 function StatusLabel({ children, tone = "unknown" }: { children: ReactNode; tone?: "unknown" | "muted" | "verified" | "stale" | "blocked" | "error" }) {
   return <span className={`status-label status-${tone}`}>{children}</span>;
 }
@@ -262,7 +255,7 @@ export default function ObservatoryShell() {
   }, [monitorReload]);
 
   useEffect(() => {
-    if (section !== "reports" && section !== "incidents" && section !== "missions") return;
+    if (section !== "replay" && section !== "reports" && section !== "incidents" && section !== "missions") return;
     let active = true;
     const controller = new AbortController();
     fetch("/api/reporting-workspace", { cache: "no-store", signal: controller.signal })
@@ -691,7 +684,7 @@ export default function ObservatoryShell() {
       />
     );
     if (section === "missions") return <MissionCenter state={missionRead} reports={reportRead} searchQuery={searchQuery} onRetry={retryMissionMetadata} />;
-    if (section === "analytics" || section === "journal" || section === "reports") {
+    if (section === "replay" || section === "analytics" || section === "journal" || section === "reports") {
       return (
         <ResearchWorkspaces
           section={section}
@@ -707,8 +700,7 @@ export default function ObservatoryShell() {
     if (section === "overview" || section === "terminal") {
       return <>{section === "overview" && renderGlobalStatusNotice()}{renderChartWorkspace()}{renderSourceLedger()}</>;
     }
-    const empty = EMPTY_MESSAGES[section];
-    return empty ? <section className="panel standalone-empty"><EmptyModule glyph="∅" title={empty.title} body={empty.body} /></section> : null;
+    return null;
   }
 
   const currentPage = SECTION_COPY[section];
@@ -753,7 +745,7 @@ export default function ObservatoryShell() {
               <button type="button" key={item.id} className={`nav-item ${section === item.id ? "active" : ""}`} aria-label={item.label} title={item.label} aria-current={section === item.id ? "page" : undefined} onClick={() => {
                 if (section === item.id) return;
                 setSection(item.id);
-                if (item.id === "reports" || item.id === "incidents" || item.id === "missions") setReportRead({ status: "loading" });
+                if (item.id === "replay" || item.id === "reports" || item.id === "incidents" || item.id === "missions") setReportRead({ status: "loading" });
                 if (item.id === "incidents" || item.id === "missions") setMissionRead({ status: "loading" });
               }}>
                 <span className="nav-glyph" aria-hidden="true">{item.icon}</span><span>{item.label}</span>
@@ -807,7 +799,7 @@ export default function ObservatoryShell() {
           )}
           {renderSectionContent()}
 
-          <footer className="app-footer"><span>QUANT OBSERVATORY · LOCAL READ-ONLY MONITOR</span><span>Source evidence only · freshness, runtime, and trading outcomes remain separate</span><span>QO-M050 · {monitorRead.status === "ready" ? formatMonitorTimestamp(monitorRead.response.checked_at_utc) : monitorRead.status === "loading" ? "CHECKING" : "ERROR"}</span></footer>
+          <footer className="app-footer"><span>QUANT OBSERVATORY · LOCAL READ-ONLY MONITOR</span><span>Source evidence only · freshness, runtime, and trading outcomes remain separate</span><span>QO-M060 · {monitorRead.status === "ready" ? formatMonitorTimestamp(monitorRead.response.checked_at_utc) : monitorRead.status === "loading" ? "CHECKING" : "ERROR"}</span></footer>
         </main>
       </div>
     </div>

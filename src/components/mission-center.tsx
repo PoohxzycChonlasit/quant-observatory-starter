@@ -66,7 +66,7 @@ export default function MissionCenter({
 
           <div className="mission-center-layout">
             <article className="panel mission-list-panel">
-              <div className="panel-heading"><div><p className="eyebrow">MISSION TIMELINE / QO-M000—QO-M050</p><h2>Recorded progress</h2></div><span className="source-stamp">{filtered.length} / {missions.length} RECORDS</span></div>
+              <div className="panel-heading"><div><p className="eyebrow">MISSION TIMELINE / QO-M000—QO-M060</p><h2>Recorded progress</h2></div><span className="source-stamp">{filtered.length} / {missions.length} RECORDS</span></div>
               <div className="mission-center-list">
                 {filtered.map((mission) => {
                   const missionReport = reports.status === "ready" ? reports.index.reports.find((item) => item.id === mission.report_id) : null;
@@ -117,7 +117,7 @@ export default function MissionCenter({
 
           <div className="next-mission-notice" role="note">
             <span className="square-marker" aria-hidden="true" />
-            <div><strong>{state.snapshot.next_mission.mission_id} · OUT OF SCOPE</strong><p>The selected Diagnostics campaign ends at QO-M050. Its current receipt does not authorize a later mission; no later mission was started or activated.</p></div>
+            <div><strong>{state.snapshot.next_mission.mission_id} · OUT OF SCOPE</strong><p>The selected {state.snapshot.campaign.campaign_id} manifest lists only {state.snapshot.campaign.mission_ids.join(", ")}. Its receipt does not authorize {state.snapshot.next_mission.mission_id}; a separate owner authorization is required before further work.</p></div>
             <StatusTag status="OUT_OF_SCOPE" label="FRESH AUTHORIZATION REQUIRED" />
           </div>
 

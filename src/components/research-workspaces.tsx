@@ -7,10 +7,11 @@ import {
   validateAnalyticsWorkspace,
   validateJournalWorkspace,
 } from "@/lib/research-workspace-model.js";
+import { createReplayWorkspace, validateReplayWorkspace } from "@/lib/replay-contract.js";
 import { validateReportIndex } from "@/lib/reporting-contract.js";
 
 type ProjectId = "futures" | "polymarket" | "ov1";
-type SectionId = "analytics" | "journal" | "reports";
+type SectionId = "replay" | "analytics" | "journal" | "reports";
 type ProjectFilter = "all" | ProjectId;
 type MonitorProject = { project_id: ProjectId; status: string; source_validation_status: string };
 type BaseProject = {
@@ -29,18 +30,21 @@ export type ReportIndexReadState =
   | { status: "error"; observedAtUtc?: string }
   | { status: "ready"; index: ReportIndex };
 
-const SOURCE_EXPLANATION: Record<ProjectId, { analytics: string; journal: string }> = {
+const SOURCE_EXPLANATION: Record<ProjectId, { analytics: string; journal: string; replay: string }> = {
   futures: {
     analytics: "Approved source is a governance workflow document; no metric-bearing run record is eligible.",
     journal: "No approved trade-event instance or journal feed is connected.",
+    replay: "The approved inventory contains a workflow document, not candles or a replay/run instance.",
   },
   polymarket: {
     analytics: "The approved reference inventory lists README and schema documents; no run instance or metric-bearing record is eligible.",
     journal: "Schemas define a record shape; no event instance or journal feed is connected.",
+    replay: "The approved README and schemas are documents only; no run or event instance is eligible.",
   },
   ov1: {
     analytics: "No approved source identity or research read surface is known.",
     journal: "No approved source identity or journal read surface is known.",
+    replay: "No approved source identity or historical-data read surface is known.",
   },
 };
 
@@ -64,7 +68,7 @@ function ProjectMark({ project }: { project: WorkspaceProject }) {
 function visibleProjects(projects: WorkspaceProject[], projectFilter: ProjectFilter, query: string) {
   const normalized = query.trim().toLocaleLowerCase();
   return projects.filter((project) => (projectFilter === "all" || project.id === projectFilter)
-    && (!normalized || [project.name, project.shortName, project.scope, project.monitorStatus, project.sourceValidationStatus, SOURCE_EXPLANATION[project.id].analytics, SOURCE_EXPLANATION[project.id].journal]
+    && (!normalized || [project.name, project.shortName, project.scope, project.monitorStatus, project.sourceValidationStatus, ...Object.values(SOURCE_EXPLANATION[project.id])]
       .join(" ").toLocaleLowerCase().includes(normalized)));
 }
 
@@ -174,6 +178,99 @@ function JournalWorkspace({ projects, projectFilter, searchQuery }: {
   );
 }
 
+type ReplayEvidenceId = "m060-source-eligibility" | "m060-replay-validation";
+
+function ReplayEvidenceLink({ state, reportId, label }: { state: ReportIndexReadState; reportId: ReplayEvidenceId; label: string }) {
+  const report = state.status === "ready" ? state.index.reports.find((record) => record.id === reportId) : null;
+  if (report?.availability === "AVAILABLE" && report.source_sha256) {
+    const href = `/api/reporting-workspace?download=${encodeURIComponent(report.id)}&sha256=${report.source_sha256}`;
+    return <a className="replay-evidence-link" href={href}><span>{label}</span><small>LOCAL REPORT · SHA-256 BOUND</small></a>;
+  }
+  const status = state.status === "error" ? "ERROR" : report?.availability ?? "UNKNOWN";
+  return <span className="replay-evidence-missing"><strong>{status}</strong><small>{label} · local evidence index</small></span>;
+}
+
+function ReplayWorkspace({ projects, projectFilter, searchQuery, reportState, onRetryReports }: {
+  projects: WorkspaceProject[];
+  projectFilter: ProjectFilter;
+  searchQuery: string;
+  reportState: ReportIndexReadState;
+  onRetryReports: () => void;
+}) {
+  const workspace = validateReplayWorkspace(createReplayWorkspace());
+  const visible = visibleProjects(projects, projectFilter, searchQuery);
+  const categories = ["Market candles", "Strategy decisions", "Backtest runs", "Orders / fills / events", "Simulation config", "Dataset provenance / source time"];
+
+  return (
+    <section className="replay-workspace" aria-label="Replay and backtest workspace">
+      <div className="replay-topline">
+        <div><p className="eyebrow">SOURCE-BOUND HISTORY / NO DATASET ADMITTED</p><strong>Replay availability <StatusLabel status={workspace.availability}>{workspace.availability}</StatusLabel></strong></div>
+        <span>0 ELIGIBLE DATASETS · 3 ENGINE INVENTORIES</span>
+      </div>
+
+      <article className="panel replay-canvas-panel">
+        <div className="panel-heading"><div><p className="eyebrow">REPLAY CANVAS / SOURCE TIME REQUIRED</p><h2>Historical timeline</h2></div><StatusLabel status="UNKNOWN">DATASET UNKNOWN</StatusLabel></div>
+        <div className="replay-toolbar" aria-label="Replay controls unavailable">
+          <label><span>DATASET</span><select aria-label="Replay dataset" disabled><option>NO ELIGIBLE DATASET</option></select></label>
+          <label><span>TIMEFRAME</span><select aria-label="Replay timeframe" disabled><option>UNKNOWN</option></select></label>
+          <div className="replay-transport" role="group" aria-label="Replay transport controls">
+            <button type="button" disabled aria-label="Step backward">◂</button>
+            <button type="button" disabled aria-label="Play replay">▶</button>
+            <button type="button" disabled aria-label="Pause replay">Ⅱ</button>
+            <button type="button" disabled aria-label="Step forward">▸</button>
+          </div>
+          <label><span>SPEED</span><select aria-label="Replay speed" disabled><option>UNAVAILABLE</option></select></label>
+          <span className="replay-time-readout">SOURCE TIME · UNKNOWN</span>
+        </div>
+        <div className="replay-chart-empty" role="status">
+          <svg className="analytics-grid" viewBox="0 0 800 220" preserveAspectRatio="none" aria-hidden="true"><path d="M0 44H800M0 88H800M0 132H800M0 176H800" /><path d="M100 0V220M200 0V220M300 0V220M400 0V220M500 0V220M600 0V220M700 0V220" /></svg>
+          <div><span className="chart-crosshair" aria-hidden="true">＋</span><p className="eyebrow">EMPTY BY DESIGN</p><h3>NO APPROVED REPLAY RECORDS</h3><p>Candles, decisions, and event markers remain unavailable until an exact historical artifact is approved and validated.</p></div>
+          <span className="analytics-axis-label analytics-axis-y">VALUE · UNKNOWN</span><span className="analytics-axis-label analytics-axis-x">EVENT TIME · UNKNOWN</span>
+        </div>
+        <div className="replay-timeline-empty" aria-label="Timeline position unavailable"><span>◁</span><span>NO SOURCE TIMESTAMPS TO STEP THROUGH · UNKNOWN</span><span>▷</span></div>
+        <p className="workspace-caveat">Playback and event inspection are disabled because no dataset is eligible. Observatory check time is not a source event time.</p>
+      </article>
+
+      <article className="panel replay-eligibility-panel">
+        <div className="panel-heading"><div><p className="eyebrow">SOURCE ELIGIBILITY / ACCEPTED INVENTORY ONLY</p><h2>Three-engine evidence map</h2></div><span className="source-stamp">{visible.length} / 3 PROJECTS</span></div>
+        <p className="workspace-caveat">UNKNOWN means the accepted read surface contains no eligible historical instance. It does not mean an engine had no data.</p>
+        <div className="table-scroll replay-matrix-scroll" tabIndex={0} role="region" aria-label="Horizontally scrollable replay source eligibility table">
+          <table className="replay-matrix-table">
+            <thead><tr><th scope="col">Project / accepted basis</th>{categories.map((category) => <th scope="col" key={category}>{category}</th>)}</tr></thead>
+            <tbody>
+              {visible.map((project) => (
+                <tr key={project.id}>
+                  <th scope="row"><span className="replay-project-name">{project.shortName}</span><small>{SOURCE_EXPLANATION[project.id].replay}</small><small className="replay-reference">Basis: docs/INTEGRATION_MATRIX.md · {project.id} row</small></th>
+                  {categories.map((category) => <td key={category}><StatusLabel status="UNKNOWN">UNKNOWN</StatusLabel></td>)}
+                </tr>
+              ))}
+              {visible.length === 0 && <tr><td colSpan={categories.length + 1}><p className="table-empty">No project matches the current filter and search.</p></td></tr>}
+            </tbody>
+          </table>
+        </div>
+        <div className="replay-evidence-documents" aria-label="Replay evidence reports">
+          <ReplayEvidenceLink state={reportState} reportId="m060-source-eligibility" label="Source eligibility matrix" />
+          <ReplayEvidenceLink state={reportState} reportId="m060-replay-validation" label="Replay validation report" />
+        </div>
+        {reportState.status === "error" && <button type="button" className="text-button replay-evidence-retry" onClick={onRetryReports}>Retry local evidence index</button>}
+      </article>
+
+      <article className="panel replay-runs-panel">
+        <div className="panel-heading"><div><p className="eyebrow">BACKTEST EXPLORER / RUN ID REQUIRED</p><h2>Backtest runs</h2></div><StatusLabel status="UNKNOWN">RUNS UNKNOWN</StatusLabel></div>
+        <div className="table-scroll replay-runs-scroll" tabIndex={0} role="region" aria-label="Backtest run records">
+          <table className="journal-table replay-runs-table">
+            <caption className="visually-hidden">Backtest runs with source, strategy, dataset and evaluation provenance</caption>
+            <thead><tr><th>Project</th><th>Strategy / version</th><th>Dataset / window</th><th>Source mode</th><th>Verified metrics</th><th>Evidence reference</th></tr></thead>
+            <tbody><tr><td colSpan={6}><div className="journal-empty-cell" role="status"><span aria-hidden="true">∅</span><strong>NO ELIGIBLE BACKTEST RUNS</strong><small>No metrics or assumptions are available. Backtest, replay, synthetic, paper, and live modes must remain distinct and source-declared.</small></div></td></tr></tbody>
+          </table>
+        </div>
+        <div className="replay-mode-legend" aria-label="Distinct source-declared modes"><span>MODE LABELS · SOURCE-DECLARED</span>{["BACKTEST", "REPLAY", "SYNTHETIC", "PAPER", "LIVE"].map((mode) => <span className="replay-mode-tag" key={mode}>{mode}</span>)}</div>
+        <p className="workspace-caveat">No PnL, fill behavior, performance metric, or forward result is calculated or inferred from missing data.</p>
+      </article>
+    </section>
+  );
+}
+
 function ReportAvailabilityLabel({ report }: { report: ReportIndex["reports"][number] }) {
   if (report.availability === "AVAILABLE") return <StatusLabel status="AVAILABLE">FILE VERIFIED</StatusLabel>;
   return <StatusLabel status={report.availability}>{report.availability}</StatusLabel>;
@@ -271,6 +368,7 @@ export default function ResearchWorkspaces({ section, projects, monitorProjects,
     }));
   }, [monitorProjects, projects]);
 
+  if (section === "replay") return <ReplayWorkspace projects={mappedProjects} projectFilter={projectFilter} searchQuery={searchQuery} reportState={reportState} onRetryReports={onRetryReports} />;
   if (section === "analytics") return <AnalyticsWorkspace projects={mappedProjects} projectFilter={projectFilter} searchQuery={searchQuery} />;
   if (section === "journal") return <JournalWorkspace projects={mappedProjects} projectFilter={projectFilter} searchQuery={searchQuery} />;
   return <ReportsWorkspace state={reportState} projectFilter={projectFilter} searchQuery={searchQuery} onRetry={onRetryReports} />;

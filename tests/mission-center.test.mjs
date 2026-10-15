@@ -8,7 +8,7 @@ import { readMissionCenterSnapshotAtRoot, MissionCenterAdapterError } from "../s
 import { validateMissionCenterSnapshot, MissionCenterContractError } from "../src/lib/mission-center-contract.js";
 
 const CHECKED_AT = "2026-10-16T05:00:00.000Z";
-const MISSION_IDS = ["QO-M000", "QO-M010", "QO-M020", "QO-M030", "QO-M040", "QO-M050"];
+const MISSION_IDS = ["QO-M000", "QO-M010", "QO-M020", "QO-M030", "QO-M040", "QO-M050", "QO-M060"];
 
 async function writeJson(path, value) {
   await mkdir(dirname(path), { recursive: true });
@@ -19,7 +19,7 @@ async function createFixture(t, runtimeState = undefined) {
   const root = await mkdtemp(join(tmpdir(), "qo-mission-fixture-"));
   t.after(async () => rm(root, { recursive: true, force: true }));
   const projectRoot = new URL("..", import.meta.url);
-  for (const campaignName of ["diagnostics.json", "foundation.json"]) {
+  for (const campaignName of ["diagnostics.json", "foundation.json", "replay-research.json"]) {
     const source = await readFile(new URL(`campaigns/${campaignName}`, projectRoot), "utf8");
     await writeJson(join(root, "campaigns", campaignName), JSON.parse(source));
   }
@@ -33,33 +33,38 @@ async function createFixture(t, runtimeState = undefined) {
 
 function runtimeFixture() {
   const receipt = "QO-DIAGNOSTICS-001 owner receipt test only";
+  const replayReceipt = "QO-REPLAY-RESEARCH-001 owner receipt test only";
   return {
     campaign_id: "QO-FOUNDATION-001",
     paused: false,
     authorizations: {
       "QO-M040": { receipt: "legacy M040 receipt string", recorded_at_utc: "2026-10-15T22:24:38+00:00" },
       "QO-M050": { receipt, campaign_id: "QO-DIAGNOSTICS-001", recorded_at_utc: "2026-10-16T04:10:00+00:00" },
+      "QO-M060": { receipt: replayReceipt, campaign_id: "QO-REPLAY-RESEARCH-001", recorded_at_utc: "2026-10-16T05:10:00+00:00" },
     },
     missions: {
       "QO-M040": { status: "PASS", receipt: "legacy M040 receipt string", started_at_utc: "2026-10-15T22:24:40+00:00", completed_at_utc: "2026-10-15T22:45:30+00:00" },
       "QO-M050": { status: "RUNNING", campaign_id: "QO-DIAGNOSTICS-001", receipt, started_at_utc: "2026-10-16T04:10:01+00:00", last_checkpoint: { id: "QO-M050", at_utc: "2026-10-16T04:11:00+00:00", note: "bounded fixture checkpoint" } },
+      "QO-M060": { status: "RUNNING", campaign_id: "QO-REPLAY-RESEARCH-001", receipt: replayReceipt, started_at_utc: "2026-10-16T05:10:01+00:00", last_checkpoint: { id: "QO-M060", campaign_id: "QO-REPLAY-RESEARCH-001", at_utc: "2026-10-16T05:11:00+00:00", note: "source-blocked contract checkpoint" } },
     },
     checkpoints: [],
   };
 }
 
-test("mission center exposes fixed Diagnostics scope and unknown when runtime metadata is absent", async (t) => {
+test("mission center exposes fixed Replay Research scope and unknown when runtime metadata is absent", async (t) => {
   const root = await createFixture(t);
   const snapshot = await readMissionCenterSnapshotAtRoot(root, CHECKED_AT);
   assert.equal(snapshot.schema_version, "qo.mission-center.v1");
   assert.equal(snapshot.checked_at_utc, CHECKED_AT);
-  assert.equal(snapshot.campaign.campaign_id, "QO-DIAGNOSTICS-001");
+  assert.equal(snapshot.campaign.campaign_id, "QO-REPLAY-RESEARCH-001");
   assert.equal(snapshot.campaign.owner_authorized, false);
+  assert.deepEqual(snapshot.campaign.mission_ids, ["QO-M060"]);
   assert.equal(snapshot.runtime_state.availability, "UNKNOWN");
-  assert.equal(snapshot.missions.length, 6);
-  assert.equal(snapshot.missions[5].state, "PLANNED");
-  assert.equal(snapshot.missions[5].state_source, "MISSION_DECLARED_DEFAULT");
-  assert.equal(snapshot.missions[5].authorization_status, "NOT_RECORDED");
+  assert.equal(snapshot.missions.length, 7);
+  assert.equal(snapshot.missions[6].state, "PLANNED");
+  assert.equal(snapshot.missions[6].state_source, "MISSION_DECLARED_DEFAULT");
+  assert.equal(snapshot.missions[6].authorization_status, "NOT_RECORDED");
+  assert.equal(snapshot.next_mission.mission_id, "QO-M070");
   assert.equal(snapshot.next_mission.readiness, "OUT_OF_SCOPE");
 });
 
@@ -75,11 +80,16 @@ test("mission center preserves history and labels new campaign identity without 
   assert.equal(snapshot.missions[5].state, "RUNNING");
   assert.equal(snapshot.missions[5].authorization_campaign_id, "QO-DIAGNOSTICS-001");
   assert.equal(snapshot.missions[5].last_checkpoint_note, "bounded fixture checkpoint");
+  assert.equal(snapshot.missions[6].state, "RUNNING");
+  assert.equal(snapshot.missions[6].campaign_id, "QO-REPLAY-RESEARCH-001");
+  assert.equal(snapshot.missions[6].authorization_campaign_id, "QO-REPLAY-RESEARCH-001");
+  assert.equal(snapshot.missions[6].last_checkpoint_note, "source-blocked contract checkpoint");
   assert.match(snapshot.runtime_state.source_sha256, /^[0-9a-f]{64}$/);
-  assert.match(snapshot.missions[5].metadata_sha256, /^[0-9a-f]{64}$/);
-  assert.equal(snapshot.missions[5].started_at_utc, "2026-10-16T04:10:01.000Z");
-  assert.equal(snapshot.missions[5].report_id, "QO-M050");
+  assert.match(snapshot.missions[6].metadata_sha256, /^[0-9a-f]{64}$/);
+  assert.equal(snapshot.missions[6].started_at_utc, "2026-10-16T05:10:01.000Z");
+  assert.equal(snapshot.missions[6].report_id, "QO-M060");
   assert.equal(JSON.stringify(snapshot).includes(receiptText(runtimeFixture())), false);
+  assert.equal(JSON.stringify(snapshot).includes("QO-REPLAY-RESEARCH-001 owner receipt test only"), false);
   assert.equal(JSON.stringify(snapshot).includes("token"), false);
 });
 
@@ -120,6 +130,15 @@ test("mission center rejects campaign authorization and mission receipt conflict
   state.missions["QO-M050"].receipt = "different receipt";
   await writeJson(join(root, ".harness_runtime", "mission_state.json"), state);
   await assert.rejects(() => readMissionCenterSnapshotAtRoot(root, CHECKED_AT), (error) => error instanceof MissionCenterAdapterError && error.code === "MISSION_AUTHORIZATION_MISMATCH");
+});
+
+test("mission center rejects a replay manifest that adds QO-M070", async (t) => {
+  const root = await createFixture(t);
+  const campaignPath = join(root, "campaigns", "replay-research.json");
+  const campaign = JSON.parse(await readFile(campaignPath, "utf8"));
+  campaign.missions = ["QO-M060", "QO-M070"];
+  await writeJson(campaignPath, campaign);
+  await assert.rejects(() => readMissionCenterSnapshotAtRoot(root, CHECKED_AT), (error) => error instanceof MissionCenterAdapterError && error.code === "MISSION_CAMPAIGN_INVALID");
 });
 
 test("mission center contract rejects fabricated runtime metrics and changed next-mission scope", async (t) => {

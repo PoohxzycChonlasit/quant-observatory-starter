@@ -27,6 +27,9 @@ export const REPORT_DOCUMENTS = Object.freeze([
   Object.freeze({ id: "QO-M030", category: "mission", title: "Verified Three-Engine Monitoring", path: "missions/QO-M030/MISSION_REPORT.md", requireDeclaredStatus: true }),
   Object.freeze({ id: "QO-M040", category: "mission", title: "Analytics, Trade Journal & Reports", path: "missions/QO-M040/MISSION_REPORT.md", requireDeclaredStatus: true }),
   Object.freeze({ id: "QO-M050", category: "mission", title: "Incidents, Diagnostics & AI Mission Monitoring", path: "missions/QO-M050/MISSION_REPORT.md", requireDeclaredStatus: true }),
+  Object.freeze({ id: "QO-M060", category: "mission", title: "Verified Replay & Backtest Integration", path: "missions/QO-M060/MISSION_REPORT.md", requireDeclaredStatus: true }),
+  Object.freeze({ id: "m060-source-eligibility", category: "project", title: "QO-M060 Source Eligibility Matrix", path: "missions/QO-M060/SOURCE_ELIGIBILITY_MATRIX.md", requireDeclaredStatus: false }),
+  Object.freeze({ id: "m060-replay-validation", category: "project", title: "QO-M060 Replay Validation Report", path: "missions/QO-M060/REPLAY_VALIDATION_REPORT.md", requireDeclaredStatus: false }),
   Object.freeze({ id: "project-status", category: "project", title: "Current Project Status", path: "docs/PROJECT_STATUS.md", requireDeclaredStatus: false }),
   Object.freeze({ id: "integration-matrix", category: "project", title: "Integration Matrix", path: "docs/INTEGRATION_MATRIX.md", requireDeclaredStatus: false }),
 ]);
