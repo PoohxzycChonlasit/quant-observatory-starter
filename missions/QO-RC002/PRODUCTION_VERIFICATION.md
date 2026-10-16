@@ -49,15 +49,19 @@ The 30 exact normalized partition digests are:
     2026-10-13 2df875af488bf19ed0b3de23d4ce3810c9453e19628c79feddffd59928ef24b3
     2026-10-14 a3d7ebdca64c9440fc7c786c0b7dbfe43f0d8fb8d5aa2749c19e762567afc48e
 
+### Windows checkout byte preservation
+
+The first Windows worktree audit found that Git had converted line endings in 27 retained QO-AC001 `.CHECKSUM` files. The normalized partitions and archive bytes remained unchanged, but those checksum files no longer matched their catalog-pinned byte lengths and hashes. This was a verified release-blocking checkout-integrity issue. The narrow Observatory-local fix adds `missions/QO-AC001/data/raw/** -text` to `.gitattributes` (commit b804a2ad60a4ef445feb0535d3258e9cb9b0006e), then rematerializes only those 27 checksum files from the canonical checkout. No candle values, archives, catalog metadata, or source-engine repositories were changed. A repeat byte audit in the final release worktree found zero mismatches across all 30 normalized partitions, 30 ZIP archives, and 30 checksum files; the catalog SHA-256 remains a35a007b016bea8829a52cce5e52f8392e8701a8571a6af0a76f36f651aebc28.
+
 The accepted catalog records 27 newly acquired days and three reused days: 2026-09-30, 2026-10-01, and 2026-10-02. Reused bytes match the pinned archive/checksum digests, but those days have no new campaign response receipts. The 2026-10-01 capture time remains UNKNOWN. Static archives have no approved freshness threshold, so they are not labeled STALE.
 
 Canonical evidence is in missions/QO-AC001/data/catalog.json, missions/QO-AC001/data/normalized/, missions/QO-AC001/data/raw/, docs/contracts/PUBLIC_MARKET_CATALOG_V1.md, and missions/QO-AC001/DATA_CATALOG_REPORT.md. The catalog digest binds per-day source and partition metadata. The release worktree’s local reader returned AVAILABLE for the pinned catalog.
 
 ## Build and local runtime
 
-The production build completed from clean source revision 5e2857fa06e5c026b53d3fc86ce5f63c7007e7a0. The Next BUILD_ID and runtime build identity both equal 7fba3922-9582-43a5-8a9f-d52bacb313c3. The build emitted the static Overview page and dynamic APIs for build identity, Futures workflow status, global status, mission center, public catalog, reports, and Research Lab/backup/report.
+The production build completed from clean source revision b804a2ad60a4ef445feb0535d3258e9cb9b0006e. The Next BUILD_ID and runtime build identity both equal 88cbfebb-26af-4c09-a8c5-4d45f5e42510. The build emitted the static Overview page and dynamic APIs for build identity, Futures workflow status, global status, mission center, public catalog, reports, and Research Lab/backup/report.
 
-At runtime, GET /api/build-identity returned VERIFIED, source revision 5e2857fa06e5c026b53d3fc86ce5f63c7007e7a0, dirty_at_build=false, version 0.1.0, port 3101, and the spawned Next child PID. The server printed READY for http://127.0.0.1:3101. The functional smoke run was stopped with Ctrl+C in its own console. A second launch confirmed the same build ID and exact runner/child relationship. Both lifecycle entries recorded EXIT_130; after each, the runner lock was ABSENT and port 3101 was FREE.
+At runtime, GET /api/build-identity returned VERIFIED, source revision b804a2ad60a4ef445feb0535d3258e9cb9b0006e, dirty_at_build=false, version 0.1.0, port 3101, and the spawned Next child PID. The server printed READY for http://127.0.0.1:3101. The final production API smoke was stopped with Ctrl+C in its foreground console. The listener and recorded runner PID (28872) were absent afterward, and port 3101 was free, but the launcher left its versioned lock without a `runner_exit` event. The authorized recovery command `npm run qo:recover-lock -- --port 3101` removed that stale lock after rechecking the PID and port; it terminated no process. Final status reported lock ABSENT and port FREE.
 
 One bounded default Research Lab API run was saved in this release checkout to verify production persistence. It is HYPOTHETICAL_OFFLINE_SIMULATION, uses the fixed 8,640-candle catalog, and has run ID 3372e8d042385917a56001a8aad977bce7139117bae9f866665baaafe13abb79 and output SHA-256 0d227ce70aa6017780255b03dbaf81dbdbab174a536f3beaab0d8443da96224c. It contains 354 hypothetical fills, not engine or live trading outcomes.
 
@@ -66,13 +70,13 @@ One bounded default Research Lab API run was saved in this release checkout to v
 | Command | Result |
 |---|---|
 | npm ci --no-audit --no-fund | PASS; 337 packages installed from lockfile; peer warnings noted above |
-| npm test | PASS; 178 passed, 0 failed, 1 skipped because this Windows account could not create the symlink fixture |
+| npm test | PASS; 179 total: 178 passed, 0 failed, 1 skipped because this Windows account could not create the symlink fixture |
 | npm run lint | PASS; exit 0 |
 | npm run typecheck | PASS; exit 0 |
 | npm run build | PASS; isolated production build and verified BUILD_ID |
 | py -3 scripts/validate_starter.py | PASS |
 | py -3 -m unittest discover -s tests -v | PASS; 39 tests |
-| git diff --check | PASS; exit 0 on the clean source worktree |
+| git diff --check | PASS; exit 0 on the clean final-source worktree |
 
 Build lifecycle timestamps differ by about 14 seconds. CPU and memory were not measured.
 

@@ -6,8 +6,8 @@ Use the isolated release checkout, which contains the tested production build an
 
     C:\quant\quant-observatory-rc002-release
 
-Expected build ID: 7fba3922-9582-43a5-8a9f-d52bacb313c3
-Expected source revision: 5e2857fa06e5c026b53d3fc86ce5f63c7007e7a0
+Expected build ID: 88cbfebb-26af-4c09-a8c5-4d45f5e42510
+Expected source revision: b804a2ad60a4ef445feb0535d3258e9cb9b0006e
 Expected URL: http://127.0.0.1:3101
 
 ## Start
@@ -21,7 +21,7 @@ Continue only if the runner lock is ABSENT and port 3101 is FREE. Then run:
 
     npm run start -- --port 3101
 
-Keep that same PowerShell window open. Wait for READY with build ID 7fba3922-9582-43a5-8a9f-d52bacb313c3, then open http://127.0.0.1:3101. The build identity endpoint is http://127.0.0.1:3101/api/build-identity and should report VERIFIED.
+Keep that same PowerShell window open. Wait for READY with build ID 88cbfebb-26af-4c09-a8c5-4d45f5e42510, then open http://127.0.0.1:3101. The build identity endpoint is http://127.0.0.1:3101/api/build-identity and should report VERIFIED.
 
 If port 3101 is occupied, leave its owner untouched. Inspect the listener, then choose and explicitly check another free port from 3000–3999 before using npm run start -- --port <port>. Do not kill an unknown process or silently change ports.
 
@@ -38,7 +38,11 @@ If port 3101 is occupied, leave its owner untouched. Inspect the listener, then 
 
        npm run qo:status -- --port 3101
 
-   Confirm the runner lock is ABSENT and the port is FREE.
+   Confirm the runner lock is ABSENT and the port is FREE. If Ctrl+C stopped the server but left a lock, first run `npm run qo:status -- --port 3101` and verify the lock is versioned, its recorded PID is absent, and its recorded port is free. Only then use the supported guarded cleanup:
+
+       npm run qo:recover-lock -- --port 3101
+
+   Recheck status. This command removes only the stale lock after repeating its process and port checks; it does not terminate a process. If those checks do not match, stop and leave the lock/process untouched.
 
 The release uses static historical data and local hypothetical calculations only. The catalog is licensed for attributed noncommercial local research; do not publish or commercially redistribute it.
 

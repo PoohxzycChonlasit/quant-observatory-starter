@@ -10,6 +10,8 @@
 - The market catalog is static Binance public history under CC BY-NC-SA 4.0 and attributed local noncommercial research. No additional market data was downloaded.
 - The release server bound only to 127.0.0.1. Same-origin restore succeeded; cross-origin restore was rejected with HTTP 403 / RESEARCH_LAB_ORIGIN_BLOCKED.
 - Existing validators and tests reject changed/malformed catalog or run bytes, invalid source paths, unsafe restore requests, digest mismatches, and unsupported statuses. No risky source mutation or live-data failure injection was performed.
+- A Windows checkout line-ending conversion affecting 27 retained catalog checksum files was corrected locally with a narrow `.gitattributes` rule and byte-preserving rematerialization. The final fixed-path catalog audit passed; no normalized candle or archive source bytes were regenerated.
+- The final smoke stop left a stale runner lock after the recorded PID was absent and its port was free. The supported recovery command rechecked both facts and cleared only the lock; it did not terminate a process. Final runner status is ABSENT and port 3101 is FREE.
 
 Evidence: missions/QO-AC001/source-approval-manifest.json has zero approval entries; missions/QO-M060/SOURCE_ELIGIBILITY_MATRIX.md records Replay eligibility; docs/INTEGRATION_MATRIX.md preserves engine status limits; docs/contracts/RESEARCH_LAB_V1.md defines the hypothetical-only boundary.
 
