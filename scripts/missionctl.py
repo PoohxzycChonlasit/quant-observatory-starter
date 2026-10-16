@@ -18,6 +18,7 @@ CAMPAIGN_MANIFESTS = {
     DEFAULT_CAMPAIGN_ID: "foundation.json",
     "QO-DIAGNOSTICS-001": "diagnostics.json",
     "QO-REPLAY-RESEARCH-001": "replay-research.json",
+    "QO-CORE-ACCEPTANCE-001": "core-acceptance.json",
 }
 MISSION_ID_PATTERN = re.compile(r"QO-M\d{3}\Z")
 
@@ -87,6 +88,23 @@ def load(root: Path, campaign_id: str = DEFAULT_CAMPAIGN_ID) -> tuple[dict, dict
                 "allow_public_deploy",
             ))):
             raise ValueError("Replay Research campaign contains an unsafe capability or policy")
+    if campaign_id == "QO-CORE-ACCEPTANCE-001":
+        if names != ["QO-M070"]:
+            raise ValueError("Core Acceptance campaign is restricted to QO-M070")
+        if (campaign.get("status") != "PLANNED"
+            or campaign.get("max_heavy_concurrency") != 1
+            or campaign.get("max_read_only_subagents") != 2
+            or campaign.get("max_wall_minutes_proposal") != 120
+            or campaign.get("stop_on_owner_gate") is not True
+            or any(campaign.get(key) is not False for key in (
+                "allow_live_orders",
+                "allow_source_engine_edits",
+                "allow_protected_datasets",
+                "allow_paper_promotion",
+                "allow_public_deploy",
+                "allow_replay_data_access",
+            ))):
+            raise ValueError("Core Acceptance campaign contains an unsafe capability or policy")
     missions = {}
     for name in names:
         mission = read_json(root / "missions" / name / "mission.json")

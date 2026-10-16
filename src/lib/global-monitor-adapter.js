@@ -90,8 +90,10 @@ async function readSafely(read, projectId) {
 }
 
 export async function readGlobalMonitorStatus() {
-  const futures = await readSafely(async () => mapFuturesWorkflowStatus(await readFuturesWorkflowStatus()), "futures");
-  const polymarket = await readSafely(readPolymarketProjectStatus, "polymarket");
+  const [futures, polymarket] = await Promise.all([
+    readSafely(async () => mapFuturesWorkflowStatus(await readFuturesWorkflowStatus()), "futures"),
+    readSafely(readPolymarketProjectStatus, "polymarket"),
+  ]);
   const ov1 = unknownOv1Status();
   return createGlobalMonitorResponse([futures, polymarket, ov1], new Date().toISOString());
 }

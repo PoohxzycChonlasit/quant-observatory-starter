@@ -1,15 +1,15 @@
 {
   "mission_id": "QO-M070",
-  "title": "Performance, Security & UX Acceptance",
+  "title": "Quant Observatory Monitoring Core Acceptance",
   "dependencies": [
     "QO-M050"
   ],
   "initial_status": "PLANNED",
-  "approval": "NOT_GRANTED",
-  "objective": "Browser performance, accessibility, Thai/English, responsiveness, source integrity and regression review.",
-  "deliverables": "Screenshot/test evidence, security review, handoff for personal use.",
-  "prohibited": "No public deployment or trading permission.",
-  "source_head": "UNKNOWN",
+  "approval": "RECEIPT_RECORDED_SEPARATELY",
+  "objective": "Perform end-to-end quality acceptance and bounded hardening of the existing Quant Observatory Monitoring Core.",
+  "deliverables": "Monitoring Core, UX/UI, performance, security/reliability, local run, and mission acceptance evidence.",
+  "prohibited": "No replay data access/admission or QO-RS002/later work; no source-engine writes/execution, protected data, orders, market collection, deployment, wallets, or credentials.",
+  "source_head": "84fe1f9f6169d4a6a812edd16cfe47875446646f",
   "budget": {
     "heavy_concurrency": 1,
     "read_only_subagents": 2,

@@ -10,6 +10,8 @@ const CHUNK_BYTES = 16 * 1024;
 const DEFAULT_CAMPAIGN_ID = "QO-FOUNDATION-001";
 const DIAGNOSTICS_CAMPAIGN_ID = "QO-DIAGNOSTICS-001";
 const REPLAY_CAMPAIGN_ID = "QO-REPLAY-RESEARCH-001";
+const CORE_ACCEPTANCE_CAMPAIGN_ID = "QO-CORE-ACCEPTANCE-001";
+const CAMPAIGN_IDS = [DEFAULT_CAMPAIGN_ID, DIAGNOSTICS_CAMPAIGN_ID, REPLAY_CAMPAIGN_ID, CORE_ACCEPTANCE_CAMPAIGN_ID];
 const VALID_MISSION_STATES = new Set(["PLANNED", "READY", "RUNNING", "VERIFYING", "PASS", "PARTIAL", "BLOCKED", "FAIL", "CANCELLED"]);
 const MISSION_FILE_PATTERN = /^QO-M\d{3}$/;
 
@@ -162,6 +164,7 @@ function validateCampaign(value, campaignId) {
     || campaign.allow_protected_datasets !== false
     || campaign.allow_paper_promotion !== false
     || campaign.allow_public_deploy !== false
+    || (campaignId === CORE_ACCEPTANCE_CAMPAIGN_ID && campaign.allow_replay_data_access !== false)
     || campaign.max_heavy_concurrency !== 1
     || !Array.isArray(campaign.missions)) {
     throw new MissionCenterAdapterError("MISSION_CAMPAIGN_INVALID");
@@ -170,6 +173,15 @@ function validateCampaign(value, campaignId) {
     throw new MissionCenterAdapterError("MISSION_CAMPAIGN_INVALID");
   }
   if (campaignId === REPLAY_CAMPAIGN_ID && (campaign.missions.length !== 1 || campaign.missions[0] !== "QO-M060")) {
+    throw new MissionCenterAdapterError("MISSION_CAMPAIGN_INVALID");
+  }
+  if (campaignId === CORE_ACCEPTANCE_CAMPAIGN_ID && (campaign.missions.length !== 1 || campaign.missions[0] !== "QO-M070")) {
+    throw new MissionCenterAdapterError("MISSION_CAMPAIGN_INVALID");
+  }
+  if (campaignId === CORE_ACCEPTANCE_CAMPAIGN_ID
+    && (campaign.max_read_only_subagents !== 2
+      || campaign.max_wall_minutes_proposal !== 120
+      || campaign.stop_on_owner_gate !== true)) {
     throw new MissionCenterAdapterError("MISSION_CAMPAIGN_INVALID");
   }
   return campaign;
@@ -192,7 +204,7 @@ async function readMetadata(root, missionId) {
     || metadata.mission_id !== missionId
     || typeof metadata.title !== "string" || metadata.title.length > 160
     || metadata.initial_status !== "PLANNED"
-    || metadata.approval !== (missionId === "QO-M060" ? "RECEIPT_RECORDED_SEPARATELY" : "NOT_GRANTED")
+    || metadata.approval !== (["QO-M060", "QO-M070"].includes(missionId) ? "RECEIPT_RECORDED_SEPARATELY" : "NOT_GRANTED")
     || !Array.isArray(metadata.dependencies)
     || !metadata.dependencies.every(isMissionFileId)) {
     throw new MissionCenterAdapterError("MISSION_METADATA_INVALID");
@@ -214,18 +226,22 @@ function parseMissionRecord(missionId, metadata, metadataSha, state) {
   if (auth !== null && (typeof auth !== "object" || Array.isArray(auth)
     || typeof auth.receipt !== "string" || auth.receipt.length < 8 || auth.receipt.length > 4000
     || normalizeMissionTime(auth.recorded_at_utc) === null
-    || (auth.campaign_id !== undefined && ![DEFAULT_CAMPAIGN_ID, DIAGNOSTICS_CAMPAIGN_ID, REPLAY_CAMPAIGN_ID].includes(auth.campaign_id)))) {
+    || (auth.campaign_id !== undefined && !CAMPAIGN_IDS.includes(auth.campaign_id)))) {
     throw new MissionCenterAdapterError("MISSION_STATE_INVALID");
   }
   if (record !== null && (typeof record !== "object" || Array.isArray(record)
     || !VALID_MISSION_STATES.has(record.status)
-    || (record.campaign_id !== undefined && ![DEFAULT_CAMPAIGN_ID, DIAGNOSTICS_CAMPAIGN_ID, REPLAY_CAMPAIGN_ID].includes(record.campaign_id))
+    || (record.campaign_id !== undefined && !CAMPAIGN_IDS.includes(record.campaign_id))
     || (record.receipt !== undefined && typeof record.receipt !== "string")
     || (record.started_at_utc !== undefined && normalizeMissionTime(record.started_at_utc) === null)
     || (record.completed_at_utc !== undefined && normalizeMissionTime(record.completed_at_utc) === null))) {
     throw new MissionCenterAdapterError("MISSION_STATE_INVALID");
   }
   if (record && auth && record.receipt !== auth.receipt) throw new MissionCenterAdapterError("MISSION_AUTHORIZATION_MISMATCH");
+  if (auth?.campaign_id === CORE_ACCEPTANCE_CAMPAIGN_ID
+    && !auth.receipt.startsWith(`${CORE_ACCEPTANCE_CAMPAIGN_ID} `)) {
+    throw new MissionCenterAdapterError("MISSION_AUTHORIZATION_MISMATCH");
+  }
   if (record?.campaign_id && auth?.campaign_id && record.campaign_id !== auth.campaign_id) {
     throw new MissionCenterAdapterError("MISSION_AUTHORIZATION_MISMATCH");
   }
@@ -270,20 +286,25 @@ export async function readMissionCenterSnapshotAtRoot(repoRoot, checkedAt = new 
   if (!validCheckTime) {
     throw new MissionCenterAdapterError("MISSION_CHECK_TIME_INVALID");
   }
-  const [diagnosticsFile, foundationFile, replayFile, runtimeFile] = await Promise.all([
+  const [diagnosticsFile, foundationFile, replayFile, coreAcceptanceFile, runtimeFile] = await Promise.all([
     readFixedFile(repoRoot, "campaigns/diagnostics.json"),
     readFixedFile(repoRoot, "campaigns/foundation.json"),
     readFixedFile(repoRoot, "campaigns/replay-research.json"),
+    readFixedFile(repoRoot, "campaigns/core-acceptance.json"),
     readFixedFile(repoRoot, ".harness_runtime/mission_state.json", { optional: true }),
   ]);
-  if (diagnosticsFile === null || foundationFile === null || replayFile === null) throw new MissionCenterAdapterError("MISSION_CAMPAIGN_INVALID");
+  if (diagnosticsFile === null || foundationFile === null || replayFile === null || coreAcceptanceFile === null) throw new MissionCenterAdapterError("MISSION_CAMPAIGN_INVALID");
   validateCampaign(parseJson(diagnosticsFile.text, "MISSION_CAMPAIGN_INVALID"), DIAGNOSTICS_CAMPAIGN_ID);
   const foundation = validateCampaign(parseJson(foundationFile.text, "MISSION_CAMPAIGN_INVALID"), DEFAULT_CAMPAIGN_ID);
   const replay = validateCampaign(parseJson(replayFile.text, "MISSION_CAMPAIGN_INVALID"), REPLAY_CAMPAIGN_ID);
+  const coreAcceptance = validateCampaign(parseJson(coreAcceptanceFile.text, "MISSION_CAMPAIGN_INVALID"), CORE_ACCEPTANCE_CAMPAIGN_ID);
   if (TRACKED_MISSION_IDS.some((id, index) => foundation.missions[index] !== id)) {
     throw new MissionCenterAdapterError("MISSION_CAMPAIGN_INVALID");
   }
   if (replay.missions.length !== 1 || replay.missions[0] !== "QO-M060") {
+    throw new MissionCenterAdapterError("MISSION_CAMPAIGN_INVALID");
+  }
+  if (coreAcceptance.missions.length !== 1 || coreAcceptance.missions[0] !== "QO-M070") {
     throw new MissionCenterAdapterError("MISSION_CAMPAIGN_INVALID");
   }
 
@@ -320,24 +341,30 @@ export async function readMissionCenterSnapshotAtRoot(repoRoot, checkedAt = new 
     const { metadata, sha256: metadataSha } = await readMetadata(repoRoot, missionId);
     return parseMissionRecord(missionId, metadata, metadataSha, state);
   }));
+  const currentMissionAuthorization = state?.authorizations?.["QO-M070"];
+  const selectedCampaign = currentMissionAuthorization?.campaign_id === CORE_ACCEPTANCE_CAMPAIGN_ID
+    ? coreAcceptance
+    : replay;
+  const selectedCampaignFile = selectedCampaign === coreAcceptance ? coreAcceptanceFile : replayFile;
+  const m070InScope = selectedCampaign === coreAcceptance;
   const snapshot = {
     schema_version: MISSION_CENTER_SCHEMA,
     checked_at_utc: checkedAt,
     campaign: {
-      campaign_id: replay.campaign_id,
-      declared_status: replay.status,
-      owner_authorized: replay.owner_authorized,
-      mission_ids: replay.missions,
-      max_heavy_concurrency: replay.max_heavy_concurrency,
-      metadata_sha256: replayFile.sha256,
+      campaign_id: selectedCampaign.campaign_id,
+      declared_status: selectedCampaign.status,
+      owner_authorized: selectedCampaign.owner_authorized,
+      mission_ids: selectedCampaign.missions,
+      max_heavy_concurrency: selectedCampaign.max_heavy_concurrency,
+      metadata_sha256: selectedCampaignFile.sha256,
     },
     runtime_state: runtimeState,
     missions,
     next_mission: {
       mission_id: "QO-M070",
-      readiness: "OUT_OF_SCOPE",
-      authorization_status: "NOT_AUTHORIZED_BY_CURRENT_RECEIPT",
-      reason_code: "CURRENT_CAMPAIGN_SCOPE_ENDS_AT_QO-M060",
+      readiness: m070InScope ? "IN_SCOPE" : "OUT_OF_SCOPE",
+      authorization_status: m070InScope ? "RECORDED" : "NOT_AUTHORIZED_BY_CURRENT_RECEIPT",
+      reason_code: m070InScope ? "OWNER_RECEIPT_RECORDED" : "CURRENT_CAMPAIGN_SCOPE_ENDS_AT_QO-M060",
     },
   };
   try {

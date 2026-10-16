@@ -1,0 +1,20 @@
+{
+  "campaign_id": "QO-CORE-ACCEPTANCE-001",
+  "name": "Quant Observatory Monitoring Core Acceptance",
+  "status": "PLANNED",
+  "owner_authorized": false,
+  "authorization_receipt": null,
+  "max_heavy_concurrency": 1,
+  "max_read_only_subagents": 2,
+  "max_wall_minutes_proposal": 120,
+  "allow_live_orders": false,
+  "allow_source_engine_edits": false,
+  "allow_protected_datasets": false,
+  "allow_paper_promotion": false,
+  "allow_public_deploy": false,
+  "allow_replay_data_access": false,
+  "stop_on_owner_gate": true,
+  "missions": [
+    "QO-M070"
+  ]
+}

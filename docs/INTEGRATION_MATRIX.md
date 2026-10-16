@@ -1,6 +1,6 @@
-# Integration matrix — current through QO-M060
+# Integration matrix — source snapshot accepted at M030, reviewed through QO-M070
 
-Source snapshot checked at `2026-10-15T22:09:14.705Z` (2026-10-16 05:09:14.705 +07). This matrix records committed document/schema evidence only. Workflow, research, freshness, runtime, market state and trading outcomes are independent fields; unsupported values remain `UNKNOWN`.
+Source snapshot checked at `2026-10-15T22:09:14.705Z` (2026-10-16 05:09:14.705 +07) and reused by M040–M070; M070 did not refresh external repository revisions. This matrix records committed document/schema evidence only. Workflow, research, freshness, runtime, market state and trading outcomes are independent fields; unsupported values remain `UNKNOWN`.
 
 | Project | Source identity and evidence | Verified claims | Explicitly unknown / excluded | Monitor status |
 |---|---|---|---|---|
@@ -19,7 +19,7 @@ Source snapshot checked at `2026-10-15T22:09:14.705Z` (2026-10-16 05:09:14.705 +
 
 ## Safety handoff
 
-- No source engine repository was modified or executed. No credentials, wallet data, protected outcomes, runtime logs, external market data, or restricted datasets were accessed. No order endpoint, collector, repair, campaign promotion, external publish, or QO-M050+ mission was activated.
+- No source engine repository was modified or executed through M070. No credentials, wallet data, protected outcomes, runtime logs, external market data, or restricted datasets were accessed. No order endpoint, collector, repair, campaign promotion, or external publish was activated.
 - The app's global status API is read-only, dynamic, and `no-store`; only `GET` is implemented. The source adapters call Git with fixed arguments and sanitized Git environment settings; they do not write into the source repositories.
 - At M030/M040 closeout, the default project-local `missionctl` runtime was stored under campaign ID `QO-FOUNDATION-001`; the active receipt at each point was recorded without relabeling earlier mission history. QO-M050 later adds an explicit fixed Diagnostics selector while preserving that shared history (details below).
 
@@ -67,4 +67,12 @@ QO-M040 adds derived workspaces over the accepted M030 status and a fixed set of
 
 ## QO-RS001 replay-source path metadata update
 
-QO-RS001 reverified the previously accepted Futures and Polymarket repository roots and immutable `main` revisions, then inspected committed Git path metadata only. It found name-only documentation, schema, and script leads, but no source artifact whose contents, schema, or replay eligibility could be established. Ambiguous/protected trees were skipped; OV1 was not searched. All three replay states remain `UNKNOWN`, the production allowlist remains empty, and QO-M060 remains `PARTIAL`. The exact bounded path inventory, skipped boundaries, and owner-gated export proposal are in `missions/QO-RS001/`.
+
+## QO-M070 Monitoring Core acceptance
+
+- M070 is authorized by the separate `QO-CORE-ACCEPTANCE-001` receipt and is closed `PASS` for Monitoring Core acceptance only. It did not change the accepted source revision snapshot above or reopen the QO-RS001 path investigation.
+- The Global Monitor production route returned exactly Futures, Polymarket, and OV1 in stable order. Source validation remains separate from workflow, research, freshness, runtime, and Observatory check time. The Futures workflow document and Polymarket README/schema evidence remain the only verified source claims; OV1 identity remains `UNKNOWN`.
+- The independent read-only Futures and Polymarket adapters are now awaited concurrently by the Global Monitor while maintaining fixed output order and per-adapter error isolation. Five local production samples measured a 754.56ms median versus 1,472.31ms before this change. This is a local measurement, not a service-level target and not a new source status.
+- The Mission Center reads fixed M070 metadata and selects the separate core-acceptance manifest/receipt while keeping the shared metadata history identity `QO-FOUNDATION-001`. It preserves M060 `PARTIAL`, treats the asserted receipt as metadata rather than authentication, and leaves later missions outside scope.
+- `missions/QO-M070/MISSION_REPORT.md` records the browser/API acceptance, exact test commands, unknowns, screenshot export limitation, and reviewer findings. No M070 change added trading PnL, orders, fills, market events, runtime feeds, replay data, or source-project writes.
+- No QO-RS002 or later mission is authorized by the M070 receipt. The Futures Git metadata/index race and local parent-path replacement race remain disclosed.

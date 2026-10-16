@@ -9,7 +9,7 @@ MANDATORY=["AGENTS.md","README.md","docs/PROJECT_CHARTER.md","docs/DESIGN_LOCK.m
  "docs/QUALITY_GATES.md","docs/CONTEXT_PROTOCOL.md","docs/CODEX_CONFIGURATION.md",
  "docs/INTEGRATION_MATRIX.md","docs/PROJECT_STATUS.md","docs/research/SOURCES_2026-10-16.md",
  "design/reference/APPROVED_UI_REFERENCE.png","design/reference/SHA256.txt",
- "campaigns/foundation.json","campaigns/diagnostics.json","campaigns/replay-research.json",".codex/config.toml"]
+ "campaigns/foundation.json","campaigns/diagnostics.json","campaigns/replay-research.json","campaigns/core-acceptance.json",".codex/config.toml"]
 
 def validate(root:Path=ROOT) -> list[str]:
     issues=[]
@@ -57,6 +57,16 @@ def validate(root:Path=ROOT) -> list[str]:
         if any(replay.get(flag) is not False for flag in ("allow_live_orders","allow_source_engine_edits","allow_protected_datasets","allow_paper_promotion","allow_public_deploy")):
             issues.append("replay research campaign contains a prohibited capability")
         if replay.get("max_heavy_concurrency")!=1:issues.append("replay research heavy job limit is not one")
+        core=json.loads((root/"campaigns/core-acceptance.json").read_text(encoding="utf8"))
+        if core.get("campaign_id")!="QO-CORE-ACCEPTANCE-001":issues.append("core acceptance campaign identity mismatch")
+        if core.get("owner_authorized") is not False:issues.append("core acceptance campaign is unexpectedly authorized")
+        if core.get("missions")!=["QO-M070"]:issues.append("core acceptance campaign exceeds its bounded mission scope")
+        if any(core.get(flag) is not False for flag in ("allow_live_orders","allow_source_engine_edits","allow_protected_datasets","allow_paper_promotion","allow_public_deploy","allow_replay_data_access")):
+            issues.append("core acceptance campaign contains a prohibited capability")
+        if core.get("max_heavy_concurrency")!=1:issues.append("core acceptance heavy job limit is not one")
+        if core.get("max_read_only_subagents")!=2:issues.append("core acceptance read-only subagent limit is not two")
+        if core.get("max_wall_minutes_proposal")!=120:issues.append("core acceptance proposed wall-time budget is not 120 minutes")
+        if core.get("stop_on_owner_gate") is not True:issues.append("core acceptance does not stop on owner gates")
     except (ValueError,OSError,KeyError) as e:issues.append(f"JSON/manifest error {e}")
     # Prevent accidental committed runtime secret material in starter.
     for x in root.rglob('*'):

@@ -88,6 +88,43 @@ class MissionPolicyTests(unittest.TestCase):
         path.write_text(json.dumps(dict(original,allow_protected_datasets=True)),encoding='utf8')
         with self.assertRaisesRegex(ValueError,'unsafe capability or policy'):
             missionctl.load(self.root,'QO-REPLAY-RESEARCH-001')
+    def test_core_acceptance_campaign_is_fixed_to_m070_without_replay_access(self):
+        campaign, missions=missionctl.load(self.root,'QO-CORE-ACCEPTANCE-001')
+        self.assertEqual(campaign['missions'],['QO-M070'])
+        self.assertEqual(list(missions),['QO-M070'])
+        self.assertIs(campaign['owner_authorized'],False)
+        self.assertIs(campaign['allow_replay_data_access'],False)
+        self.assertEqual(missions['QO-M070']['dependencies'],['QO-M050'])
+        path=self.root/'campaigns/core-acceptance.json'
+        original=json.loads(path.read_text(encoding='utf8'))
+        path.write_text(json.dumps(dict(original,missions=['QO-M060'])),encoding='utf8')
+        with self.assertRaisesRegex(ValueError,'restricted to QO-M070'):
+            missionctl.load(self.root,'QO-CORE-ACCEPTANCE-001')
+        path.write_text(json.dumps(dict(original,allow_replay_data_access=True)),encoding='utf8')
+        with self.assertRaisesRegex(ValueError,'unsafe capability or policy'):
+            missionctl.load(self.root,'QO-CORE-ACCEPTANCE-001')
+        path.write_text(json.dumps(dict(original,max_read_only_subagents=3)),encoding='utf8')
+        with self.assertRaisesRegex(ValueError,'unsafe capability or policy'):
+            missionctl.load(self.root,'QO-CORE-ACCEPTANCE-001')
+        path.write_text(json.dumps(dict(original,max_wall_minutes_proposal=121)),encoding='utf8')
+        with self.assertRaisesRegex(ValueError,'unsafe capability or policy'):
+            missionctl.load(self.root,'QO-CORE-ACCEPTANCE-001')
+        path.write_text(json.dumps(dict(original,stop_on_owner_gate=False)),encoding='utf8')
+        with self.assertRaisesRegex(ValueError,'unsafe capability or policy'):
+            missionctl.load(self.root,'QO-CORE-ACCEPTANCE-001')
+    def test_core_acceptance_receipt_and_start_preserve_replay_partial_state(self):
+        import argparse
+        self.s['missions']['QO-M050']={'status':'PASS','campaign_id':'QO-DIAGNOSTICS-001'}
+        self.s['missions']['QO-M060']={'status':'PARTIAL','campaign_id':'QO-REPLAY-RESEARCH-001'}
+        missionctl.write_atomic(self.root/'.harness_runtime/mission_state.json',self.s)
+        receipt='QO-CORE-ACCEPTANCE-001 user-pasted attachment test authorizes QO-M070 only'
+        missionctl.execute(self.root,argparse.Namespace(action='authorize',id='QO-M070',receipt=receipt,campaign_id='QO-CORE-ACCEPTANCE-001'))
+        missionctl.execute(self.root,argparse.Namespace(action='start',id='QO-M070',campaign_id='QO-CORE-ACCEPTANCE-001'))
+        state=missionctl.read_state(self.root,missionctl.load(self.root,'QO-CORE-ACCEPTANCE-001')[0])
+        self.assertEqual(state['campaign_id'],'QO-FOUNDATION-001')
+        self.assertEqual(state['authorizations']['QO-M070']['campaign_id'],'QO-CORE-ACCEPTANCE-001')
+        self.assertEqual(state['missions']['QO-M070']['campaign_id'],'QO-CORE-ACCEPTANCE-001')
+        self.assertEqual(missionctl.mission_status(state,'QO-M060'),'PARTIAL')
     def test_replay_receipt_and_start_keep_shared_foundation_history(self):
         import argparse
         self.s['missions']['QO-M050']={'status':'PASS','campaign_id':'QO-DIAGNOSTICS-001'}

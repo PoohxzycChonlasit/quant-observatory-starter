@@ -5,8 +5,10 @@
 - The accepted QO-M000 through QO-M040 reports remain `PASS`.
 - The user-pasted receipt `7afac670-34ff-453c-84d7-4b3ecbab34af` authorizes `QO-DIAGNOSTICS-001 / QO-M050` only. QO-M050 is closed as `PASS` in its report and local metadata tracker.
 - The current user-pasted receipt `13057fef-546e-4a5d-ae2a-4a2fdab0526b` authorizes `QO-REPLAY-RESEARCH-001 / QO-M060` only. QO-M060 closes `PARTIAL`; QO-M070 and later remain outside its scope.
+- A later separate user-pasted receipt `454aae19-de32-4f37-a1d2-ac9c6ad0b5df` authorizes `QO-CORE-ACCEPTANCE-001 / QO-M070` only. QO-M070 closes `PASS` for Monitoring Core acceptance only; this does not change QO-M060 `PARTIAL` or authorize QO-RS002/later work.
 - `campaigns/diagnostics.json` is a policy manifest with `owner_authorized: false`; the separate M050 receipt is recorded in local mission metadata. Receipt presence is not identity authentication and does not prove live agent execution.
 - `campaigns/replay-research.json` is also policy metadata with `owner_authorized: false` and an exact mission list containing only QO-M060. `missionctl` keeps the shared history identity `QO-FOUNDATION-001`, records the separate asserted receipt, and preserves older unlabelled mission records without assigning them a new campaign identity. The CLI does not authenticate receipt identity or launch agents.
+- `campaigns/core-acceptance.json` is policy metadata with `owner_authorized: false` and an exact mission list containing only QO-M070. Its one-heavy/two-read-only/120-minute proposed budget and denied replay/source/order/deployment capabilities are locally validated. `missionctl` stores the separate asserted receipt under the core campaign identity while retaining shared `QO-FOUNDATION-001` history; the CLI does not authenticate receipt identity or launch agents.
 
 ## Repository and source monitoring
 
@@ -38,7 +40,7 @@ No PnL, return, drawdown, win rate, sample count, or cross-project trading metri
 - The Incident Center derives current records only from validated Global Monitor source `BLOCKED`/`ERROR`, `STALE` with a genuine source timestamp, local report integrity/read `BLOCKED`/`ERROR`, or observed Observatory API failures. `UNKNOWN` and missing timestamps do not become incidents.
 - Local alerts have deterministic rules and optional browser-local acknowledgment metadata. Acknowledgment does not change the source condition. No external notifications are configured.
 - The diagnostic inspector separates observed fact, supported interpretation, possible cause, recommended investigation, and unverified hypothesis. Unsupported causes remain `UNKNOWN`.
-- The Mission Center reads fixed Observatory-local manifests, M000–M060 metadata, and the shared runtime metadata file. Its current fixed campaign selector is QO-REPLAY-RESEARCH-001 / QO-M060; it keeps the QO-M050 Diagnostics receipt as historical metadata and shows QO-M070 as out of scope.
+- The Mission Center reads fixed Observatory-local manifests, M000–M070 metadata, and the shared runtime metadata file. Its current fixed campaign selector reflects the separate QO-CORE-ACCEPTANCE-001 / QO-M070 receipt; it preserves QO-M060 `PARTIAL` and reports local mission metadata as distinct from agent execution or engine runtime.
 - The mission/report adapters hash the captured local bytes and fail closed for malformed, changed, oversized, or unsafe paths. The reports index now includes M040–M060 and the two M060 evidence reports; source timestamps for local reports remain `null`.
 - Mission/agent execution, tokens, costs, CPU, RAM, trading runtime, and incident first/last historical times remain `UNKNOWN` because no approved instrumentation or persisted event history supplies them.
 
@@ -69,6 +71,15 @@ QO-M060 verification results:
 - 125% browser zoom — `UNVERIFIED`; the shortcut left inner width 1280 and device pixel ratio 1. Browser screenshots were reviewed in-session but not saved to a persistent artifact.
 - Production API smoke — PASS: Global Monitor returned 3 projects; the fixed report index returned 11 records including all three M060 documents as available/verified; Mission Center returned M060 `PARTIAL` and M070 `OUT_OF_SCOPE` with no current-receipt authorization. Exact commit/HEAD is recorded in the final handoff. No source-backed playback is claimed.
 
+QO-M070 Monitoring Core acceptance results:
+
+- `npm test` — PASS, 62/62 JavaScript tests. `npm run lint` — PASS, no warnings. `npm run typecheck -- --pretty false` — PASS. `npm run build` — PASS on Next.js 16.4.0; `/` is static and data APIs are dynamic. `py -3 scripts/validate_starter.py` — PASS. `py -3 -m unittest discover -s tests -v` — PASS, 14/14. `git diff --check` — PASS.
+- Production API smoke — PASS: `/api/global-status` returned all three projects in Futures/Polymarket/OV1 order with independent source, workflow, research, freshness, and runtime values; `/api/mission-center` selected the core campaign while preserving QO-M060 `PARTIAL`; `/api/reporting-workspace` and SHA-bound report download checks returned the expected success and changed-digest rejection. Exact post-closeout responses and limitations are in `missions/QO-M070/MISSION_REPORT.md`.
+- Production browser acceptance — PASS for 1280×900 and 375×812 in Light and Dark. All nine workspace navigation buttons, project filters, evidence detail and Overview return worked. Replay remained empty/disabled; Analytics and journal preserved unknown/empty semantics; Incidents did not synthesize records; Mission Center distinguished local metadata from runtime. Document widths were 1265px at desktop and 360px on mobile, with no horizontal overflow beyond the browser's 15px scroll gutter.
+- Base text-token contrast pairs measured 5.29:1–14.92:1. The global search has visible focus styling; the source inventory is a labeled keyboard-focusable scroll region; reduced-motion styling remains present. Full keyboard-only flows and actual 125% zoom remain `UNVERIFIED`. Browser inline captures were available during review, but CUA offered no local screenshot export path.
+- Five post-change `/api/global-status` samples measured 702–795ms (median 754.56ms), versus a prior five-sample median of 1,472.31ms. Parallel independent adapter reads reduced the observed local median by about 48.7%; this is an environment-specific request measurement, not a performance service-level target. Browser navigation click-to-heading round trips ranged 304–571ms, median 383ms, including automation overhead.
+- Independent read-only UI review led to visible search focus, meaningful Overview return navigation, and accessible table scrolling. Independent read-only security review found no proven critical security defect. The Futures Git metadata/index race and local parent-path replacement race remain documented; neither was stress-tested or eliminated.
+
 ## Remaining risks and stop boundary
 
 - The pre-existing Futures adapter retains its small Git metadata/index race during concurrent source changes.
@@ -76,4 +87,4 @@ QO-M060 verification results:
 - Incident IDs are deterministic UI deduplication identifiers, not cryptographic integrity proofs; evidence integrity uses the referenced SHA-256 digests.
 - No eligible run metrics, trade-event instances, runtime feeds, market state, orders, fills, outcomes, or restricted datasets are connected.
 - No eligible replay/backtest source is connected. Full replay integration remains unverified until the owner approves one exact historical artifact and its repository identity, immutable revision, relative path/hash, source mode, time semantics/schema, and fill assumptions where applicable.
-- QO-M060 stops after its PARTIAL closeout. QO-M070 is not started or authorized by this receipt.
+- QO-M060 remains `PARTIAL` after its source-blocked closeout. QO-M070 has a separate receipt and closes `PASS` only for the Monitoring Core acceptance scope. No QO-RS002 or later mission is authorized by the M070 receipt.

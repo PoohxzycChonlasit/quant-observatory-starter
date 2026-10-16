@@ -147,6 +147,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   border: 1px solid var(--line);
 }
 .global-search > span { font-size: 18px; line-height: 1; }
+.global-search:focus-within { outline: 2px solid var(--series-up); outline-offset: 2px; }
 .global-search input { width: 100%; min-width: 0; padding: 0; border: 0; outline: 0; color: var(--ink); background: transparent; font-size: 11px; }
 .global-search input::placeholder { color: var(--quiet); opacity: 1; }
 .global-search kbd { flex: 0 0 auto; padding: 1px 4px; border: 1px solid var(--line); color: var(--muted); font: 9px var(--mono); white-space: nowrap; }
@@ -350,6 +351,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .ledger-heading { min-height: 54px; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 12px; border-bottom: 1px solid var(--line); }
 .ledger-tabs button { min-height: 22px; padding: 2px 8px; }
 .table-scroll { width: 100%; overflow-x: auto; }
+.source-table-scroll:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
 table { width: 100%; min-width: 850px; border-collapse: collapse; text-align: left; }
 thead { background: var(--panel-alt); }
 th { height: 27px; padding: 5px 9px; color: var(--muted); font: 8px var(--mono); letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; }

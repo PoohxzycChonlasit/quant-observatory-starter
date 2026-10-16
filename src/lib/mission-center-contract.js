@@ -2,7 +2,7 @@ import { isCanonicalMonitorUtc } from "./global-monitor-contract.js";
 
 export const MISSION_CENTER_SCHEMA = "qo.mission-center.v1";
 export const TRACKED_MISSION_IDS = Object.freeze([
-  "QO-M000", "QO-M010", "QO-M020", "QO-M030", "QO-M040", "QO-M050", "QO-M060",
+  "QO-M000", "QO-M010", "QO-M020", "QO-M030", "QO-M040", "QO-M050", "QO-M060", "QO-M070",
 ]);
 
 const MISSION_STATES = new Set(["PLANNED", "READY", "RUNNING", "VERIFYING", "PASS", "PARTIAL", "BLOCKED", "FAIL", "CANCELLED", "UNKNOWN"]);
@@ -91,12 +91,14 @@ export function validateMissionCenterSnapshot(value) {
   }
 
   const campaign = value.campaign;
-  if (campaign.campaign_id !== "QO-REPLAY-RESEARCH-001"
+  const replayCampaign = campaign.campaign_id === "QO-REPLAY-RESEARCH-001"
+    && campaign.mission_ids?.length === 1 && campaign.mission_ids[0] === "QO-M060";
+  const coreAcceptanceCampaign = campaign.campaign_id === "QO-CORE-ACCEPTANCE-001"
+    && campaign.mission_ids?.length === 1 && campaign.mission_ids[0] === "QO-M070";
+  if ((!replayCampaign && !coreAcceptanceCampaign)
     || campaign.declared_status !== "PLANNED"
     || campaign.owner_authorized !== false
     || !Array.isArray(campaign.mission_ids)
-    || campaign.mission_ids.length !== 1
-    || campaign.mission_ids[0] !== "QO-M060"
     || campaign.max_heavy_concurrency !== 1
     || !isDigest(campaign.metadata_sha256)) {
     throw new MissionCenterContractError("CAMPAIGN_METADATA_INVALID");
@@ -126,9 +128,9 @@ export function validateMissionCenterSnapshot(value) {
       || !mission.dependencies.every((dependency) => TRACKED_MISSION_IDS.includes(dependency) || dependency === "QO-M040")
       || !MISSION_STATES.has(mission.state)
       || !STATE_SOURCES.has(mission.state_source)
-      || (mission.campaign_id !== null && !["QO-FOUNDATION-001", "QO-DIAGNOSTICS-001", "QO-REPLAY-RESEARCH-001"].includes(mission.campaign_id))
+      || (mission.campaign_id !== null && !["QO-FOUNDATION-001", "QO-DIAGNOSTICS-001", "QO-REPLAY-RESEARCH-001", "QO-CORE-ACCEPTANCE-001"].includes(mission.campaign_id))
       || !AUTHORIZATION_STATES.has(mission.authorization_status)
-      || (mission.authorization_campaign_id !== null && !["QO-FOUNDATION-001", "QO-DIAGNOSTICS-001", "QO-REPLAY-RESEARCH-001"].includes(mission.authorization_campaign_id))
+      || (mission.authorization_campaign_id !== null && !["QO-FOUNDATION-001", "QO-DIAGNOSTICS-001", "QO-REPLAY-RESEARCH-001", "QO-CORE-ACCEPTANCE-001"].includes(mission.authorization_campaign_id))
       || !isOptionalUtc(mission.authorization_recorded_at_utc)
       || !isOptionalUtc(mission.started_at_utc)
       || !isOptionalUtc(mission.completed_at_utc)
@@ -148,10 +150,20 @@ export function validateMissionCenterSnapshot(value) {
     }
   }
 
-  if (value.next_mission.mission_id !== "QO-M070"
-    || value.next_mission.readiness !== "OUT_OF_SCOPE"
-    || value.next_mission.authorization_status !== "NOT_AUTHORIZED_BY_CURRENT_RECEIPT"
-    || value.next_mission.reason_code !== "CURRENT_CAMPAIGN_SCOPE_ENDS_AT_QO-M060") {
+  const outOfScope = campaign.campaign_id === "QO-REPLAY-RESEARCH-001"
+    && value.next_mission.mission_id === "QO-M070"
+    && value.next_mission.readiness === "OUT_OF_SCOPE"
+    && value.next_mission.authorization_status === "NOT_AUTHORIZED_BY_CURRENT_RECEIPT"
+    && value.next_mission.reason_code === "CURRENT_CAMPAIGN_SCOPE_ENDS_AT_QO-M060";
+  const inScope = campaign.campaign_id === "QO-CORE-ACCEPTANCE-001"
+    && value.next_mission.mission_id === "QO-M070"
+    && value.next_mission.readiness === "IN_SCOPE"
+    && value.next_mission.authorization_status === "RECORDED"
+    && value.next_mission.reason_code === "OWNER_RECEIPT_RECORDED";
+  const authorizedMission = value.missions.find((mission) => mission.mission_id === "QO-M070");
+  if ((!outOfScope && !inScope)
+    || (inScope && (authorizedMission?.authorization_status !== "RECORDED"
+      || authorizedMission.authorization_campaign_id !== "QO-CORE-ACCEPTANCE-001"))) {
     throw new MissionCenterContractError("NEXT_MISSION_INVALID");
   }
   return /** @type {MissionCenterSnapshot} */ (value);

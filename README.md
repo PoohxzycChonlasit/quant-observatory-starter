@@ -1,7 +1,7 @@
 # Quant Observatory — Local Research Workstation
 
-**Status: UI FOUNDATION IMPLEMENTED / NO VERIFIED FEEDS / NOT DEPLOYED.** 2026-10-16.
-Private local-first application for monitoring, analyzing and diagnosing three independent trading research engines. The Next.js shell follows the approved workstation design and presents the QO-M000 repository/document inventory. It has no engine adapters, runtime data, order endpoints, credentials, or performance figures. Engine runtime state and trading outcomes remain UNKNOWN.
+**Status: MONITORING CORE ACCEPTANCE / SOURCE DOCUMENTS VERIFIED / NO VERIFIED RUNTIME FEEDS / REPLAY PARTIAL / NOT DEPLOYED.** 2026-10-16.
+Private local-first application for monitoring, analyzing and diagnosing three independent trading research engines. Read-only adapters expose only approved source-document evidence for Futures and Polymarket; OV1 source identity remains UNKNOWN. Runtime, research status, freshness, and trading outcomes remain UNKNOWN where no eligible source supplies them. See [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md) and [`docs/INTEGRATION_MATRIX.md`](docs/INTEGRATION_MATRIX.md) for the accepted evidence and limitations.
 
 ## Run locally (Windows PowerShell)
 
@@ -26,11 +26,11 @@ py -3 -m unittest discover -s tests -v
 
 ## UI foundation scope
 
-- Overview and navigation shell with project filtering, search, status export, and local display settings.
+- Three-project source overview with fixed-path read-only evidence, project filtering, search, evidence detail, and local display settings.
 - Light and dark themes with editable semantic chart colors and reset-to-default behavior.
-- Empty chart, run, journal, and incident states that do not substitute demo values for source evidence.
-- Current integration snapshot limited to repository and document evidence recorded by QO-M000.
-- No charting library is installed yet; the chart panel remains a labeled empty canvas until M020 verifies an eligible data series and contract.
+- Analytics, journal, incidents, diagnostics, mission, reports, and replay workspaces preserve empty, UNKNOWN, PARTIAL, and blocked states instead of inventing data.
+- The chart panel remains an empty canvas until an eligible source series is verified; historical replay remains PARTIAL with no approved dataset.
+- See [`missions/QO-M070/LOCAL_RUN_GUIDE.md`](missions/QO-M070/LOCAL_RUN_GUIDE.md) for tested local startup and shutdown instructions.
 
 ## Navigation — read narrowly
 

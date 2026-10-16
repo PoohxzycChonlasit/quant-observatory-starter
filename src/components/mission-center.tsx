@@ -38,14 +38,17 @@ export default function MissionCenter({
   searchQuery: string;
   onRetry: () => void;
 }) {
-  const [selectedId, setSelectedId] = useState<string | null>("QO-M050");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const missions = state.status === "ready" ? state.snapshot.missions : EMPTY_MISSIONS;
   const query = searchQuery.trim().toLocaleLowerCase();
   const filtered = useMemo(() => missions.filter((mission) => !query
     || [mission.mission_id, mission.title, mission.state, mission.authorization_campaign_id, mission.last_checkpoint_note]
       .filter(Boolean).join(" ").toLocaleLowerCase().includes(query)), [missions, query]);
+  const preferredMissionId = state.status === "ready" && state.snapshot.campaign.campaign_id === "QO-CORE-ACCEPTANCE-001"
+    ? "QO-M070"
+    : "QO-M050";
   const selected = filtered.find((mission) => mission.mission_id === selectedId)
-    ?? filtered.find((mission) => mission.mission_id === "QO-M050")
+    ?? filtered.find((mission) => mission.mission_id === preferredMissionId)
     ?? filtered[0]
     ?? null;
   const report = state.status === "ready" && reports.status === "ready"
@@ -66,7 +69,7 @@ export default function MissionCenter({
 
           <div className="mission-center-layout">
             <article className="panel mission-list-panel">
-              <div className="panel-heading"><div><p className="eyebrow">MISSION TIMELINE / QO-M000—QO-M060</p><h2>Recorded progress</h2></div><span className="source-stamp">{filtered.length} / {missions.length} RECORDS</span></div>
+              <div className="panel-heading"><div><p className="eyebrow">MISSION TIMELINE / QO-M000—QO-M070</p><h2>Recorded progress</h2></div><span className="source-stamp">{filtered.length} / {missions.length} RECORDS</span></div>
               <div className="mission-center-list">
                 {filtered.map((mission) => {
                   const missionReport = reports.status === "ready" ? reports.index.reports.find((item) => item.id === mission.report_id) : null;
@@ -117,8 +120,17 @@ export default function MissionCenter({
 
           <div className="next-mission-notice" role="note">
             <span className="square-marker" aria-hidden="true" />
-            <div><strong>{state.snapshot.next_mission.mission_id} · OUT OF SCOPE</strong><p>The selected {state.snapshot.campaign.campaign_id} manifest lists only {state.snapshot.campaign.mission_ids.join(", ")}. Its receipt does not authorize {state.snapshot.next_mission.mission_id}; a separate owner authorization is required before further work.</p></div>
-            <StatusTag status="OUT_OF_SCOPE" label="FRESH AUTHORIZATION REQUIRED" />
+            {state.snapshot.next_mission.readiness === "IN_SCOPE" ? (
+              <>
+                <div><strong>{state.snapshot.next_mission.mission_id} · IN SCOPE</strong><p>The local mission state records an asserted owner receipt for {state.snapshot.campaign.campaign_id}. The tracker is metadata only and does not authenticate identity or prove agent execution. Historical replay remains PARTIAL.</p></div>
+                <StatusTag status="RECORDED" label="OWNER RECEIPT RECORDED" />
+              </>
+            ) : (
+              <>
+                <div><strong>{state.snapshot.next_mission.mission_id} · OUT OF SCOPE</strong><p>The selected {state.snapshot.campaign.campaign_id} manifest lists only {state.snapshot.campaign.mission_ids.join(", ")}. Its receipt does not authorize {state.snapshot.next_mission.mission_id}; a separate owner authorization is required before further work.</p></div>
+                <StatusTag status="OUT_OF_SCOPE" label="FRESH AUTHORIZATION REQUIRED" />
+              </>
+            )}
           </div>
 
           <div className="mission-center-footer" role="status">

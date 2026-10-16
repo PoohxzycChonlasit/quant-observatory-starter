@@ -568,7 +568,7 @@ export default function ObservatoryShell() {
           </div>
         </div>
         {ledgerTab === "sources" ? (
-          <div className="table-scroll">
+          <div className="table-scroll source-table-scroll" role="region" aria-label="Scrollable source inventory table" tabIndex={0}>
             <table>
               <thead><tr><th>Project</th><th>Source evidence</th><th>Workflow</th><th>Research</th><th>Freshness</th><th>Runtime</th><th>App observation</th></tr></thead>
               <tbody>
@@ -708,7 +708,7 @@ export default function ObservatoryShell() {
   return (
     <div className="application" data-theme={theme} style={colorStyle}>
       <header className="app-header">
-        <a href="#main-content" className="brand-lockup" aria-label="Quant Observatory home">
+        <a href="#main-content" className="brand-lockup" aria-label="Return to Global Monitoring overview" onClick={() => setSection("overview")}>
           <span className="brand-emblem" aria-hidden="true"><i /><i /><i /><i /></span>
           <span className="brand-copy"><strong>QUANT OBSERVATORY</strong><small>LOCAL · READ-ONLY RESEARCH</small></span>
         </a>
