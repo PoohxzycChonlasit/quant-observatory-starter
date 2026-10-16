@@ -20,11 +20,16 @@ export function isAuthorizedResearchLabOrigin(request) {
   try {
     const requestUrl = new URL(request.url);
     const originHeader = request.headers.get("origin");
-    if (requestUrl.protocol !== "http:" || !isLoopback(requestUrl.hostname) || !originHeader) return false;
+    const hostHeader = request.headers.get("host");
+    if (requestUrl.protocol !== "http:" || !originHeader || !hostHeader
+      || hostHeader !== hostHeader.trim() || /[/?#@\\]/.test(hostHeader)) return false;
+    const requestAuthority = new URL(`${requestUrl.protocol}//${hostHeader}`);
     const origin = new URL(originHeader);
     return origin.protocol === "http:"
-      && isLoopback(origin.hostname)
-      && origin.origin === requestUrl.origin;
+      && !requestAuthority.username && !requestAuthority.password
+      && requestAuthority.pathname === "/" && !requestAuthority.search && !requestAuthority.hash
+      && isLoopback(requestAuthority.hostname)
+      && origin.origin === requestAuthority.origin;
   } catch {
     return false;
   }

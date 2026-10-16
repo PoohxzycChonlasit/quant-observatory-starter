@@ -224,14 +224,18 @@ test("changed catalog data and unapproved provenance remain rejected", async () 
 });
 
 test("same-origin writes are restricted to loopback and bounded JSON", async () => {
-  const allowed = new Request("http://127.0.0.1:3003/api/research-lab", { method: "POST", headers: { origin: "http://127.0.0.1:3003" } });
+  const allowed = new Request("http://127.0.0.1:3003/api/research-lab", { method: "POST", headers: { host: "127.0.0.1:3003", origin: "http://127.0.0.1:3003" } });
   const missing = new Request("http://127.0.0.1:3003/api/research-lab", { method: "POST" });
-  const crossOrigin = new Request("http://127.0.0.1:3003/api/research-lab", { method: "POST", headers: { origin: "http://attacker.example" } });
-  const externalHost = new Request("https://example.com/api/research-lab", { method: "POST", headers: { origin: "https://example.com" } });
+  const crossOrigin = new Request("http://127.0.0.1:3003/api/research-lab", { method: "POST", headers: { host: "127.0.0.1:3003", origin: "http://attacker.example" } });
+  const mismatchedHost = new Request("http://localhost:3003/api/research-lab", { method: "POST", headers: { host: "127.0.0.1:3003", origin: "http://localhost:3003" } });
+  const nonLoopbackHost = new Request("http://example.com/api/research-lab", { method: "POST", headers: { host: "example.com", origin: "http://example.com" } });
+  const authorityInjection = new Request("http://127.0.0.1:3003/api/research-lab", { method: "POST", headers: { host: "user@127.0.0.1:3003", origin: "http://127.0.0.1:3003" } });
   assert.equal(isAuthorizedResearchLabOrigin(allowed), true);
   assert.equal(isAuthorizedResearchLabOrigin(missing), false);
   assert.equal(isAuthorizedResearchLabOrigin(crossOrigin), false);
-  assert.equal(isAuthorizedResearchLabOrigin(externalHost), false);
+  assert.equal(isAuthorizedResearchLabOrigin(mismatchedHost), false);
+  assert.equal(isAuthorizedResearchLabOrigin(nonLoopbackHost), false);
+  assert.equal(isAuthorizedResearchLabOrigin(authorityInjection), false);
   const body = new Request("http://127.0.0.1:3003/api/research-lab", {
     method: "POST",
     headers: { "content-type": "application/json", "content-length": "7" },
