@@ -21,9 +21,9 @@ Each workstream is planned for a 60–90 minute implementation/verification slic
 
 | Order | Workstream | Acceptance focus | Status |
 |---:|---|---|---|
-| 0 | Product completion audit | Evidence-linked inventory of workspaces, actions, contracts, data, persistence, blockers and gaps; classify each feature without upgrading prior evidence. | In progress |
-| 1 | Historical data catalog | Reuse three accepted days; acquire only missing dates in 2026-09-15..2026-10-14 from the exact authorized host; validate per-day archives and expose catalog provenance/completeness. | Pending |
-| 2 | Quant analytics | Add documented, causal, no-lookahead market calculations and useful comparisons over admitted history. | Pending |
+| 0 | Product completion audit | Evidence-linked inventory of workspaces, actions, contracts, data, persistence, blockers and gaps; classify each feature without upgrading prior evidence. | Complete; committed `aa44c7a` |
+| 1 | Historical data catalog | Reuse three accepted days; acquire only missing dates in 2026-09-15..2026-10-14 from the exact authorized host; validate per-day archives and expose catalog provenance/completeness. | Complete; implementation and verification ready for checkpoint commit |
+| 2 | Quant analytics | Add documented, causal, no-lookahead market calculations and useful comparisons over admitted history. | Next |
 | 3 | Offline Research Lab | Isolated, deterministic, explicitly hypothetical simulation with next-observable-price timing, fees/slippage, limits and reproducibility manifest. | Pending |
 | 4 | Engine evidence readiness | Source-neutral versioned contracts and an approval manifest; no new engine path or fabricated adapter. | Pending |
 | 5 | Workspace integration | Connect Overview, Terminal, Replay, Analytics, Journal, Incidents, Missions, Reports, Market Data and Settings with truthful loading/error/empty states. | Pending |

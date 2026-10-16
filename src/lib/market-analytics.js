@@ -8,7 +8,7 @@ export const MARKET_ANALYTICS_PERIODS = Object.freeze({
   realizedVolatilityReturns: 20,
   averageVolume: 20,
   intervalMs: 300_000,
-  maxRows: 2_000,
+  maxRows: 8_640,
 });
 
 const MAX_ROWS = MARKET_ANALYTICS_PERIODS.maxRows;

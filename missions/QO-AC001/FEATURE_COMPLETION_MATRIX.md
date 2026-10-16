@@ -27,3 +27,14 @@ This matrix is an evidence-linked baseline and campaign tracker. “Verified” 
 ## Classification counts (baseline)
 
 Counts above are capability rows and intentionally include independent capabilities within a single workspace: 7 `WORKING_VERIFIED`, 2 `WORKING_OWNER_ATTESTED`, 6 `INCOMPLETE`, 3 `SOURCE_BLOCKED`, and 1 `OUT_OF_SCOPE`. These counts are not weighted acceptance scores.
+
+## Campaign progress — after Mission 1
+
+The baseline classifications above are preserved as historical audit findings. Current Mission 1 evidence advances the specific catalog capability without upgrading unrelated browser or engine evidence.
+
+| Capability | Current campaign status | Evidence | Remaining limit |
+|---|---|---|---|
+| 30-day public historical market catalog | `WORKING_VERIFIED` | 30 complete daily partitions, 8,640 normalized rows, 0 missing intervals; fixed catalog SHA-256 `a35a007b016bea8829a52cce5e52f8392e8701a8571a6af0a76f36f651aebc28`; Node/Python integrity tests pass. | Browser rendering has not been observed. CC BY-NC-SA 4.0 attributed local noncommercial use only. |
+| Market Data workspace using catalog source | `IMPLEMENTED_UNVERIFIED` | Fixed-path no-store API, strict catalog/data checks, 30-day date selection, evidence details, loading/missing/error states; typecheck and lint pass. | No screenshot, keyboard-only, 375px, 125% zoom, or production browser evidence in this mission. |
+| Engine reports and project source states | `WORKING_VERIFIED` (carried forward within prior evidence) | Existing accepted integration matrix and M020/M030/M070 evidence. | This public market catalog does not change engine source identities, workflow/research/runtime status, or source freshness. |
+| Strategy Replay V1 | `SOURCE_BLOCKED` | Existing `missions/QO-M060/SOURCE_ELIGIBILITY_MATRIX.md` and empty production allowlists. | Public market history is not admitted as engine strategy replay evidence. |

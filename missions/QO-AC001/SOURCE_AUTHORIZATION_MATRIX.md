@@ -17,3 +17,9 @@ This matrix records the campaign’s current read boundaries. A listed project o
 ## Provenance rules
 
 Store exact source URL and effective URL, observed HTTP status and redirect fact, source headers if returned, observed retrieval time, publisher checksum bytes/hash, raw archive size/SHA-256, extracted member name/size/SHA-256, schema and row validation, daily completeness/gaps/duplicates, normalized rows/digest, and transformation version. An unavailable or malformed source stays missing/`UNKNOWN` or `ERROR` as appropriate; no source timestamps or runtime status are invented.
+
+## QO-AC001 Mission 1 observed use
+
+The authorized Binance surface was used once for 27 missing dates, with one archive and one checksum request per date. The three previously accepted dates were reused. All 54 new responses were HTTP 200 from the exact allowlisted host/effective URLs with redirects refused; all per-URL attempt counts were 1. The resulting fixed catalog SHA-256 is `a35a007b016bea8829a52cce5e52f8392e8701a8571a6af0a76f36f651aebc28`, containing 30 complete days and 8,640 source rows with zero gaps. Detailed source evidence is in `missions/QO-AC001/DATA_CATALOG_REPORT.md` and `missions/QO-AC001/data/catalog.json`.
+
+The three engine source permissions and empty Replay V1 source allowlists are unchanged. The catalog is local public market history; it is not engine, strategy, execution, or runtime evidence.

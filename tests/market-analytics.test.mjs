@@ -38,7 +38,7 @@ test("version and configured windows are explicit and bounded", () => {
     realizedVolatilityReturns: 20,
     averageVolume: 20,
     intervalMs,
-    maxRows: 2_000,
+    maxRows: 8_640,
   });
 });
 
@@ -142,6 +142,15 @@ test("invalid structure, timestamps, gaps in ordering, OHLC, and non-finite valu
   overflowingRangePercent[0].open = 1e-308;
   overflowingRangePercent[0].low = 1e-308;
   assertMarketAnalyticsError(() => calculateMarketAnalytics(overflowingRangePercent), "MARKET_ANALYTICS_RESULT_NON_FINITE");
+});
+
+test("analytics accepts the bounded 30-day catalog and rejects rows beyond that bound", () => {
+  const candles = candlesFromCloses(Array.from({ length: MARKET_ANALYTICS_PERIODS.maxRows }, (_, index) => 100 + (index % 10)));
+  assert.equal(calculateMarketAnalytics(candles).length, MARKET_ANALYTICS_PERIODS.maxRows);
+  assertMarketAnalyticsError(() => calculateMarketAnalytics([...candles, {
+    ...candles.at(-1),
+    source_open_time_ms: candles.at(-1).source_open_time_ms + intervalMs,
+  }]), "MARKET_ANALYTICS_INPUT_LIMIT_INVALID");
 });
 
 test("future candle mutations cannot affect calculations at an earlier cursor", () => {

@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState, type MouseEvent } from "react";
-import candleDocument from "@/data/public-market/btcusdt-5m-2026-09-30--2026-10-02.json";
-import { createPublicMarketMultidayFrame, resolvePublicMarketMultidayReadState } from "@/lib/public-market-multiday-contract.js";
-import { MARKET_CANDLE_INTERVAL_MS, MARKET_EXPLORE_ZOOM_LEVELS, advanceMarketReplayCursor, calculateMarketPriceDomain, createMarketTimeTicks, marketChartVolumeScaleMax, marketDateNavigationIndex, selectMarketAnalyticsInput, selectMarketExploreWindow, toggleMarketOverlayVisibility } from "@/lib/market-chart-model.js";
+import { createPublicMarketMultidayFrame } from "@/lib/public-market-multiday-contract.js";
+import { resolvePublicMarketCatalogReadState } from "@/lib/public-market-catalog-contract.js";
+import { MARKET_CANDLE_INTERVAL_MS, MARKET_EXPLORE_ZOOM_LEVELS, advanceMarketReplayCursor, calculateMarketPriceDomain, createMarketTimeTicks, marketChartVolumeScaleMax, selectMarketAnalyticsInput, selectMarketExploreWindow, toggleMarketOverlayVisibility } from "@/lib/market-chart-model.js";
 import { MARKET_CHART_WINDOW_ROWS, marketChartBoundaryX, marketChartCenterX, selectMarketChartWindow } from "@/lib/market-chart-window.js";
 import { calculateMarketAnalytics } from "@/lib/market-analytics.js";
 
@@ -20,9 +20,69 @@ const OVERLAYS: { key: OverlayKey; field: OverlayField; label: string; className
   { key: "ema20", field: "ema_20", label: "EMA 20", className: "market-overlay-ema-20" },
 ];
 
-type MarketDataset = typeof candleDocument;
-type Candle = MarketDataset["candles"][number];
-type MarketDay = MarketDataset["days"][number];
+type Candle = {
+  source_open_time_ms: number;
+  source_close_time_ms: number;
+  start_utc: string;
+  source_close_utc: string;
+  end_utc_exclusive: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+};
+type MarketDay = {
+  date_utc: string;
+  status: string;
+  reason_code: string | null;
+  source: {
+    archive_url: string;
+    checksum_url: string;
+    archive_filename: string;
+    checksum_verified: boolean;
+    official_sha256: string | null;
+    archive_sha256: string | null;
+    checksum_file_sha256: string | null;
+    csv_sha256: string | null;
+    archive_bytes: number | null;
+    csv_bytes: number | null;
+    csv_member: string | null;
+    archive_last_modified_utc: string | null;
+    metadata_observed_at_utc: string | null;
+    archive_http_status: number | null;
+    checksum_http_status: number | null;
+    archive_etag: string | null;
+    checksum_etag: string | null;
+    archive_http_date: string | null;
+    raw_archive_path: string | null;
+  };
+  acquisition: { source_origin: string; archive_captured_at_utc: string | null; checksum_captured_at_utc: string | null };
+  completeness: { observed_interval_count: number; expected_interval_count: number; missing_intervals_utc: string[]; complete: boolean };
+  ingestion: { normalized_candles_sha256: string | null; day_data_path: string | null };
+};
+type MarketDataset = {
+  schema_version: string;
+  catalog_sha256: string;
+  catalog: {
+    dataset_id: string;
+    source_status: string;
+    market: { venue: string; market_type: string; contract_type: string; symbol: string };
+    resolution: { interval: string; interval_ms: number };
+    period: { start_utc: string; end_utc_exclusive: string };
+    days: MarketDay[];
+    completeness: {
+      expected_interval_count: number;
+      observed_interval_count: number;
+      missing_day_dates_utc: string[];
+      incomplete_day_dates_utc: string[];
+      missing_interval_count: number;
+      complete: boolean;
+    };
+    ingestion: { cataloged_at_utc: string; transform_version: string; normalized_candles_sha256: string };
+  };
+  candles: Candle[];
+};
 type ChartWindow = { candles: Candle[]; start_time_ms: number; end_time_ms: number; slot_count: number; max_offset_slots?: number; start_slot?: number; total_slots?: number };
 type AnalyticsRow = ReturnType<typeof calculateMarketAnalytics>[number];
 type OverlayKey = "sma10" | "sma20" | "ema10" | "ema20";
@@ -32,6 +92,7 @@ type ReadState =
   | { status: "loading" }
   | { status: "missing"; reason: string }
   | { status: "error"; reason: string }
+  | { status: "empty"; dataset: MarketDataset }
   | { status: "ready"; dataset: MarketDataset };
 
 function formatPrice(value: number) {
@@ -65,13 +126,13 @@ function formatTimeTick(timestampMs: number, includeDate: boolean) {
   return includeDate ? `${value.slice(5, 10)} ${value.slice(11, 16)}` : value.slice(11, 16);
 }
 
-function EmptyMarketState({ state }: { state: Exclude<ReadState, { status: "ready" }> }) {
+function EmptyMarketState({ state }: { state: Exclude<ReadState, { status: "ready" | "empty" }> }) {
   const copy = state.status === "loading"
     ? { title: "Checking local market data", detail: "Verifying the normalized candle rows against their pinned SHA-256." }
     : state.status === "missing"
-      ? { title: "Market data unavailable", detail: "UNKNOWN · No approved local public-market archive is configured." }
+      ? { title: "Market data unavailable", detail: `UNKNOWN · No validated local market catalog is available (${state.reason}). No candle rows are inferred.` }
       : { title: "Market data validation failed", detail: `ERROR · ${state.reason}. Candle rows are withheld.` };
-  const tone = state.status === "error" ? "error" : "unknown";
+  const tone = state.status === "error" ? "error" : "muted";
   return (
     <section className="market-empty-state panel" aria-live="polite" role="status">
       <div className="panel-heading">
@@ -335,33 +396,48 @@ function MarketStatistics({ analytics, mode }: { analytics: AnalyticsRow; mode: 
 }
 
 function MarketEvidence({ dataset }: { dataset: MarketDataset }) {
+  const { catalog } = dataset;
   return (
     <details className="market-source-evidence">
-      <summary>Source integrity evidence · all three UTC days</summary>
-      <p>Combined normalized candle SHA-256: <code>{dataset.ingestion.normalized_candles_sha256}</code> · VERIFIED. Static public archive; not a live price source.</p>
+      <summary>Source integrity evidence · {catalog.days.length} UTC days</summary>
+      <p>Catalog SHA-256: <code>{dataset.catalog_sha256}</code> · VERIFIED. Combined normalized candle SHA-256: <code>{catalog.ingestion.normalized_candles_sha256}</code> · Static public archives; not a live price source.</p>
       <div className="market-day-evidence-list">
-        {dataset.days.map((day: MarketDay) => (
+        {catalog.days.map((day: MarketDay) => (
           <details key={day.date_utc} className="market-day-evidence">
             <summary>{day.date_utc} · {day.status} · {day.completeness.observed_interval_count}/{day.completeness.expected_interval_count} intervals · {day.completeness.missing_intervals_utc.length} missing</summary>
             <dl>
               <div><dt>Public archive</dt><dd><a href={day.source.archive_url} target="_blank" rel="noreferrer">Binance USD-M Futures BTCUSDT 5m · {day.source.archive_filename}</a></dd></div>
-              <div><dt>Companion checksum</dt><dd><a href={day.source.checksum_url} target="_blank" rel="noreferrer">Publisher checksum file</a> · {day.source.checksum_verified ? "VERIFIED" : "UNVERIFIED"} · <code>{day.source.official_sha256}</code></dd></div>
-              <div><dt>Archive SHA-256</dt><dd><code>{day.source.archive_sha256}</code></dd></div>
-              <div><dt>Checksum file SHA-256</dt><dd><code>{day.source.checksum_file_sha256}</code></dd></div>
-              <div><dt>CSV SHA-256</dt><dd><code>{day.source.csv_sha256}</code></dd></div>
-              <div><dt>Normalized rows SHA-256</dt><dd><code>{day.ingestion.normalized_candles_sha256}</code></dd></div>
-              <div><dt>Archive / CSV size</dt><dd>{day.source.archive_bytes.toLocaleString()} B / {day.source.csv_bytes.toLocaleString()} B · {day.source.csv_member}</dd></div>
-              <div><dt>Archive modified</dt><dd>{formatFullTime(day.source.archive_last_modified_utc)}</dd></div>
-              <div><dt>Acquisition captured</dt><dd>{day.acquisition.archive_captured_at_utc ? `${formatFullTime(day.acquisition.archive_captured_at_utc)} archive · ${day.acquisition.checksum_captured_at_utc ? formatFullTime(day.acquisition.checksum_captured_at_utc) : "UNKNOWN"} checksum` : "UNKNOWN · original accepted single-day record has no capture timestamp"}</dd></div>
-              <div><dt>Source response</dt><dd>Archive HTTP {day.source.archive_http_status} · checksum HTTP {day.source.checksum_http_status} · no redirects · observed {formatFullTime(day.source.metadata_observed_at_utc)} · ETags <code>{day.source.archive_etag}</code> / <code>{day.source.checksum_etag}</code></dd></div>
-              <div><dt>Coverage</dt><dd>{day.completeness.complete ? "COMPLETE · 288/288 · no missing intervals" : `INCOMPLETE · missing: ${day.completeness.missing_intervals_utc.join(", ") || "not reported"}`}</dd></div>
-              <div><dt>Raw archive retained</dt><dd><code>{day.source.raw_storage_path}</code></dd></div>
+              <div><dt>Companion checksum</dt><dd><a href={day.source.checksum_url} target="_blank" rel="noreferrer">Publisher checksum file</a> · {day.source.checksum_verified ? "VERIFIED" : "UNVERIFIED"} · <code>{day.source.official_sha256 ?? "UNKNOWN"}</code></dd></div>
+              <div><dt>Archive SHA-256</dt><dd><code>{day.source.archive_sha256 ?? "UNKNOWN"}</code></dd></div>
+              <div><dt>Checksum file SHA-256</dt><dd><code>{day.source.checksum_file_sha256 ?? "UNKNOWN"}</code></dd></div>
+              <div><dt>CSV SHA-256</dt><dd><code>{day.source.csv_sha256 ?? "UNKNOWN"}</code></dd></div>
+              <div><dt>Normalized rows SHA-256</dt><dd><code>{day.ingestion.normalized_candles_sha256 ?? "UNKNOWN"}</code></dd></div>
+              <div><dt>Archive / CSV size</dt><dd>{day.source.archive_bytes?.toLocaleString() ?? "UNKNOWN"} B / {day.source.csv_bytes?.toLocaleString() ?? "UNKNOWN"} B · {day.source.csv_member ?? "CSV unavailable"}</dd></div>
+              <div><dt>Archive modified</dt><dd>{day.source.archive_last_modified_utc ? formatFullTime(day.source.archive_last_modified_utc) : "UNKNOWN"}</dd></div>
+              <div><dt>Acquisition captured</dt><dd>{day.acquisition.archive_captured_at_utc ? `${formatFullTime(day.acquisition.archive_captured_at_utc)} archive · ${day.acquisition.checksum_captured_at_utc ? formatFullTime(day.acquisition.checksum_captured_at_utc) : "UNKNOWN"} checksum` : day.acquisition.source_origin === "EXISTING_ACCEPTED" ? "UNKNOWN · original accepted archive has no capture timestamp" : "NOT ACQUIRED"}</dd></div>
+              <div><dt>Source response</dt><dd>Archive HTTP {day.source.archive_http_status ?? "UNKNOWN"} · checksum HTTP {day.source.checksum_http_status ?? "UNKNOWN"} · no redirects · observed {day.source.metadata_observed_at_utc ? formatFullTime(day.source.metadata_observed_at_utc) : "UNKNOWN"} · ETags <code>{day.source.archive_etag ?? "UNKNOWN"}</code> / <code>{day.source.checksum_etag ?? "UNKNOWN"}</code></dd></div>
+              <div><dt>Coverage</dt><dd>{day.completeness.complete ? "COMPLETE · 288/288 · no missing intervals" : `${day.status} · ${day.completeness.observed_interval_count}/288 · missing ${day.completeness.missing_intervals_utc.length} interval(s)${day.reason_code ? ` · ${day.reason_code}` : ""}`}</dd></div>
+              <div><dt>Cataloged partition</dt><dd><code>{day.ingestion.day_data_path ?? "UNKNOWN · no normalized rows retained"}</code></dd></div>
             </dl>
           </details>
         ))}
       </div>
       <p>Binance public-data terms · CC BY-NC-SA 4.0 · attributed local noncommercial research only.</p>
     </details>
+  );
+}
+
+function EmptyCatalogState({ dataset }: { dataset: MarketDataset }) {
+  const { catalog } = dataset;
+  return (
+    <section className="market-empty-state panel" aria-live="polite" role="status">
+      <div className="panel-heading">
+        <div><p className="eyebrow">PUBLIC MARKET DATA / READ ONLY</p><h2>Catalog verified; no candle rows are available</h2></div>
+        <span className="status-label status-muted">{catalog.source_status} · 0 / {catalog.completeness.expected_interval_count.toLocaleString()} ROWS</span>
+      </div>
+      <p>The pinned catalog and its completeness record are valid, but no daily candle partitions contain available rows. Missing data remains explicit; no chart or replay is inferred.</p>
+      <MarketEvidence dataset={dataset} />
+    </section>
   );
 }
 
@@ -377,14 +453,17 @@ function MarketMethodology() {
         <li>Candle range = high − low; range percent = 100 × range / open. Volume is source base-asset BTC; average volume is the trailing 20-candle arithmetic mean including the selected candle.</li>
         <li>Missing five-minute intervals reset returns and rolling windows. No candles are filled; insufficient history remains unavailable; invalid or non-finite OHLCV is rejected.</li>
       </ul>
-      <p>The sample covers only 2026-09-30 through 2026-10-02 UTC. It does not support claims about strategy performance, long-term behavior, or market regimes.</p>
+      <p>The admitted catalog covers 2026-09-15 through 2026-10-14 UTC. This short, single-market sample does not support claims about strategy performance, long-term behavior, or predictive market regimes.</p>
     </details>
   );
 }
 
 function ReadyMarketData({ dataset }: { dataset: MarketDataset }) {
+  const { catalog } = dataset;
+  const { days } = catalog;
+  const { candles } = dataset;
   const [mode, setMode] = useState<ChartMode>("explore");
-  const [selectedDayIndex, setSelectedDayIndex] = useState(0);
+  const [selectedDayIndex, setSelectedDayIndex] = useState(() => Math.max(0, days.findIndex((day) => day.completeness.observed_interval_count > 0)));
   const [cursorIndex, setCursorIndex] = useState(0);
   const [inspectedTimestampMs, setInspectedTimestampMs] = useState<number | null>(null);
   const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(1);
@@ -393,55 +472,62 @@ function ReadyMarketData({ dataset }: { dataset: MarketDataset }) {
   const [panOffsetSlots, setPanOffsetSlots] = useState(0);
   const [visibleOverlays, setVisibleOverlays] = useState<Record<OverlayKey, boolean>>({ sma10: false, sma20: true, ema10: false, ema20: true });
 
-  const selectedExploreDay = dataset.days[selectedDayIndex];
-  const selectedExploreCandles = useMemo(() => dataset.candles.filter((candle: Candle) => candle.start_utc.slice(0, 10) === selectedExploreDay.date_utc), [dataset.candles, selectedExploreDay.date_utc]);
+  const selectedExploreDay = days[selectedDayIndex];
+  const selectedExploreCandles = useMemo(() => candles.filter((candle: Candle) => candle.start_utc.slice(0, 10) === selectedExploreDay.date_utc), [candles, selectedExploreDay.date_utc]);
   const selectedDayStartMs = Date.parse(`${selectedExploreDay.date_utc}T00:00:00.000Z`);
   const exploreWindow = useMemo(() => selectMarketExploreWindow(selectedExploreCandles, selectedDayStartMs, zoomFactor, panOffsetSlots), [panOffsetSlots, selectedDayStartMs, selectedExploreCandles, zoomFactor]);
   const defaultExploreCandle = exploreWindow.candles.at(-1)!;
   const selectedExploreCandle = exploreWindow.candles.find((candle: Candle) => candle.source_open_time_ms === inspectedTimestampMs) ?? defaultExploreCandle;
-  const exploreDayLastGlobalIndex = dataset.candles.findIndex((candle: Candle) => candle.source_open_time_ms >= selectedDayStartMs + 86_400_000);
-  const exploreAnalyticsEndIndex = exploreDayLastGlobalIndex < 0 ? dataset.candles.length : exploreDayLastGlobalIndex;
-  const exploreAnalytics = useMemo(() => mode === "explore" ? calculateMarketAnalytics(selectMarketAnalyticsInput(dataset.candles, "explore", 0, exploreAnalyticsEndIndex)) : [], [dataset.candles, exploreAnalyticsEndIndex, mode]);
-  const selectedExploreGlobalIndex = dataset.candles.findIndex((candle: Candle) => candle.source_open_time_ms === selectedExploreCandle.source_open_time_ms);
+  const exploreDayLastGlobalIndex = candles.findIndex((candle: Candle) => candle.source_open_time_ms >= selectedDayStartMs + 86_400_000);
+  const exploreAnalyticsEndIndex = exploreDayLastGlobalIndex < 0 ? candles.length : exploreDayLastGlobalIndex;
+  const exploreAnalytics = useMemo(() => mode === "explore" ? calculateMarketAnalytics(selectMarketAnalyticsInput(candles, "explore", 0, exploreAnalyticsEndIndex)) : [], [candles, exploreAnalyticsEndIndex, mode]);
+  const selectedExploreGlobalIndex = candles.findIndex((candle: Candle) => candle.source_open_time_ms === selectedExploreCandle.source_open_time_ms);
   const selectedExploreAnalytics = exploreAnalytics[selectedExploreGlobalIndex];
   const exploreChartAnalytics = exploreAnalytics.filter((row: AnalyticsRow) => row.source_open_time_ms >= exploreWindow.start_time_ms && row.source_open_time_ms <= exploreWindow.end_time_ms);
 
-  const replayFrame = useMemo(() => createPublicMarketMultidayFrame(dataset.candles, cursorIndex), [cursorIndex, dataset.candles]);
-  const replayAnalytics = useMemo(() => mode === "replay" ? calculateMarketAnalytics(selectMarketAnalyticsInput(dataset.candles, "replay", cursorIndex, 1)) : [], [cursorIndex, dataset.candles, mode]);
+  const replayFrame = useMemo(() => createPublicMarketMultidayFrame(candles, cursorIndex), [cursorIndex, candles]);
+  const replayAnalytics = useMemo(() => mode === "replay" ? calculateMarketAnalytics(selectMarketAnalyticsInput(candles, "replay", cursorIndex, 1)) : [], [cursorIndex, candles, mode]);
   const replayChartWindow = useMemo(() => selectMarketChartWindow(
     replayFrame.visible_candles,
     replayFrame.current_candle.source_open_time_ms,
-    Date.parse(dataset.period.start_utc),
-  ), [dataset.period.start_utc, replayFrame.current_candle.source_open_time_ms, replayFrame.visible_candles]);
+    Date.parse(catalog.period.start_utc),
+  ), [catalog.period.start_utc, replayFrame.current_candle.source_open_time_ms, replayFrame.visible_candles]);
   const replayChartAnalytics = replayAnalytics.filter((row) => row.source_open_time_ms >= replayChartWindow.start_time_ms);
 
-  const currentDayIndex = mode === "explore" ? selectedDayIndex : dataset.days.findIndex((day: MarketDay) => day.date_utc === replayFrame.current_candle.start_utc.slice(0, 10));
-  const currentDay = dataset.days[currentDayIndex];
+  const currentDayIndex = mode === "explore" ? selectedDayIndex : days.findIndex((day: MarketDay) => day.date_utc === replayFrame.current_candle.start_utc.slice(0, 10));
+  const currentDay = days[currentDayIndex];
   const activeWindow: ChartWindow = mode === "explore" ? exploreWindow : replayChartWindow;
   const activeChartAnalytics = mode === "explore" ? exploreChartAnalytics : replayChartAnalytics;
   const selectedCandle: Candle = mode === "explore" ? selectedExploreCandle : replayFrame.current_candle;
   const selectedAnalytics = mode === "explore" ? selectedExploreAnalytics : replayAnalytics.at(-1)!;
   const chartGaps = activeWindow.candles.slice(1).filter((candle: Candle, index: number) => (
-    candle.source_open_time_ms - activeWindow.candles[index].source_open_time_ms > dataset.resolution.interval_ms
+    candle.source_open_time_ms - activeWindow.candles[index].source_open_time_ms > catalog.resolution.interval_ms
   )).length;
   const exploreObservedIndex = Math.max(0, exploreWindow.candles.findIndex((candle: Candle) => candle.source_open_time_ms === selectedExploreCandle.source_open_time_ms));
   const canPan = (exploreWindow.max_offset_slots ?? 0) > 0;
 
+  function adjacentAvailableDayIndex(direction: -1 | 1) {
+    for (let index = currentDayIndex + direction; index >= 0 && index < days.length; index += direction) {
+      if (days[index].completeness.observed_interval_count > 0) return index;
+    }
+    return currentDayIndex;
+  }
+
   useEffect(() => {
-    if (!playing || cursorIndex >= dataset.candles.length - 1) return undefined;
+    if (!playing || cursorIndex >= candles.length - 1) return undefined;
     const timer = window.setTimeout(() => {
-      const next = advanceMarketReplayCursor(cursorIndex, dataset.candles.length);
+      const next = advanceMarketReplayCursor(cursorIndex, candles.length);
       setCursorIndex(next.cursor_index);
       if (next.at_end) setPlaying(false);
     }, Math.max(80, 600 / speed));
     return () => window.clearTimeout(timer);
-  }, [cursorIndex, dataset.candles.length, playing, speed]);
+  }, [cursorIndex, candles.length, playing, speed]);
 
   function selectDate(dayIndex: number) {
-    const day = dataset.days[dayIndex];
+    const day = days[dayIndex];
     if (!day) return;
-    const firstIndex = dataset.candles.findIndex((candle: Candle) => candle.start_utc.slice(0, 10) === day.date_utc);
-    const dayCandles = dataset.candles.filter((candle: Candle) => candle.start_utc.slice(0, 10) === day.date_utc);
+    const firstIndex = candles.findIndex((candle: Candle) => candle.start_utc.slice(0, 10) === day.date_utc);
+    const dayCandles = candles.filter((candle: Candle) => candle.start_utc.slice(0, 10) === day.date_utc);
     if (firstIndex < 0 || dayCandles.length === 0) return;
     setPlaying(false);
     if (mode === "replay") {
@@ -458,11 +544,11 @@ function ReadyMarketData({ dataset }: { dataset: MarketDataset }) {
     if (nextMode === mode) return;
     setPlaying(false);
     if (nextMode === "replay") {
-      const startIndex = dataset.candles.findIndex((candle: Candle) => candle.start_utc.slice(0, 10) === selectedExploreDay.date_utc);
+      const startIndex = candles.findIndex((candle: Candle) => candle.start_utc.slice(0, 10) === selectedExploreDay.date_utc);
       setCursorIndex(Math.max(0, startIndex));
     } else {
-      const dayIndex = dataset.days.findIndex((day: MarketDay) => day.date_utc === replayFrame.current_candle.start_utc.slice(0, 10));
-      const dayCandles = dataset.candles.filter((candle: Candle) => candle.start_utc.slice(0, 10) === replayFrame.current_candle.start_utc.slice(0, 10));
+      const dayIndex = days.findIndex((day: MarketDay) => day.date_utc === replayFrame.current_candle.start_utc.slice(0, 10));
+      const dayCandles = candles.filter((candle: Candle) => candle.start_utc.slice(0, 10) === replayFrame.current_candle.start_utc.slice(0, 10));
       if (dayIndex >= 0) {
         setSelectedDayIndex(dayIndex);
         setInspectedTimestampMs(dayCandles.at(-1)?.source_open_time_ms ?? replayFrame.current_candle.source_open_time_ms);
@@ -479,11 +565,11 @@ function ReadyMarketData({ dataset }: { dataset: MarketDataset }) {
 
   function stepReplay(step: -1 | 1) {
     setPlaying(false);
-    setCursorIndex((index) => Math.max(0, Math.min(dataset.candles.length - 1, index + step)));
+    setCursorIndex((index) => Math.max(0, Math.min(candles.length - 1, index + step)));
   }
 
   function startPlayback() {
-    if (cursorIndex >= dataset.candles.length - 1) setCursorIndex(0);
+    if (cursorIndex >= candles.length - 1) setCursorIndex(0);
     setPlaying(true);
   }
 
@@ -505,23 +591,23 @@ function ReadyMarketData({ dataset }: { dataset: MarketDataset }) {
     setInspectedTimestampMs(nextWindow.candles.at(-1)!.source_open_time_ms);
   }
 
-  const replayAtEnd = cursorIndex === dataset.candles.length - 1;
+  const replayAtEnd = cursorIndex === candles.length - 1;
   const chartStartCandle = activeWindow.candles[0];
   const chartEndCandle = activeWindow.candles.at(-1)!;
-  const replayProgress = `${replayFrame.visible_candles.length.toLocaleString()} / ${dataset.candles.length.toLocaleString()}`;
+  const replayProgress = `${replayFrame.visible_candles.length.toLocaleString()} / ${candles.length.toLocaleString()}`;
 
   return (
     <section className="market-data-workspace" aria-label="Read-only historical market data explorer">
       <div className="market-mode-banner">
         <span className="market-mode-marker" aria-hidden="true">M</span>
         <div><strong>MARKET HISTORY · READ ONLY</strong><span>Static BTCUSDT archive · No live feed, strategy run, orders, fills, or PnL</span></div>
-        <span className="status-label status-verified">{dataset.candles.length.toLocaleString()} VERIFIED ROWS</span>
+        <span className={`status-label ${catalog.source_status === "AVAILABLE" ? "status-verified" : "status-muted"}`}>{catalog.source_status} · {candles.length.toLocaleString()} ROWS</span>
       </div>
 
       <article className="panel market-chart-panel">
         <div className="panel-heading market-heading">
-          <div><p className="eyebrow">BINANCE USD-M FUTURES / BTCUSDT / 5m</p><h2>Historical market chart</h2><p className="market-subtitle">2026-09-30—2026-10-02 UTC · Fixed public archives · Historical market information only</p></div>
-          <div className="market-data-status"><span className="status-label status-verified">SOURCE VERIFIED</span><small>{dataset.completeness.observed_interval_count.toLocaleString()}/{dataset.completeness.expected_interval_count.toLocaleString()} rows · {dataset.days.length} days · {dataset.completeness.missing_intervals_utc.length} gaps</small></div>
+          <div><p className="eyebrow">BINANCE USD-M FUTURES / BTCUSDT / 5m</p><h2>Historical market chart</h2><p className="market-subtitle">2026-09-15—2026-10-14 UTC · Fixed public archives · Historical market information only</p></div>
+          <div className="market-data-status"><span className={`status-label ${catalog.source_status === "AVAILABLE" ? "status-verified" : "status-muted"}`}>SOURCE {catalog.source_status}</span><small>{catalog.completeness.observed_interval_count.toLocaleString()}/{catalog.completeness.expected_interval_count.toLocaleString()} rows · {days.length} days · {catalog.completeness.missing_interval_count.toLocaleString()} missing intervals</small></div>
         </div>
 
         <p className="market-first-use-hint">Start in Explore to inspect a complete date. Switch to Replay to reveal only the historical prefix through the cursor.</p>
@@ -537,13 +623,13 @@ function ReadyMarketData({ dataset }: { dataset: MarketDataset }) {
         <p className="market-mode-description">{mode === "explore" ? "RETROSPECTIVE VIEW · The complete selected UTC date is visible. Metrics belong to the selected candle; later candles on the chart do not enter its calculations." : "CAUSAL VIEW · Only source candles and metrics through this cursor are displayed. The future portion of the selected date remains hidden."}</p>
 
         <div className="market-day-navigation" role="group" aria-label={mode === "explore" ? "Historical UTC date navigation" : "Replay UTC date navigation"}>
-          <button type="button" onClick={() => selectDate(marketDateNavigationIndex(currentDayIndex, -1, dataset.days.length))} disabled={currentDayIndex <= 0}>← Previous day</button>
+          <button type="button" onClick={() => selectDate(adjacentAvailableDayIndex(-1))} disabled={currentDayIndex <= 0}>← Previous day</button>
           <label htmlFor="market-day-select">{mode === "explore" ? "Historical date" : "Jump to UTC date"}</label>
-          <select id="market-day-select" aria-label={mode === "explore" ? "Select historical UTC date" : "Jump replay cursor to UTC date"} value={currentDay.date_utc} onChange={(event) => selectDate(dataset.days.findIndex((day: MarketDay) => day.date_utc === event.target.value))}>
-            {dataset.days.map((day: MarketDay) => <option key={day.date_utc} value={day.date_utc}>{day.date_utc} · {day.status} · {day.completeness.observed_interval_count}/288</option>)}
+          <select id="market-day-select" aria-label={mode === "explore" ? "Select historical UTC date" : "Jump replay cursor to UTC date"} value={currentDay.date_utc} onChange={(event) => selectDate(days.findIndex((day: MarketDay) => day.date_utc === event.target.value))}>
+            {days.map((day: MarketDay) => <option key={day.date_utc} value={day.date_utc} disabled={day.completeness.observed_interval_count === 0}>{day.date_utc} · {day.status} · {day.completeness.observed_interval_count}/288</option>)}
           </select>
-          <button type="button" onClick={() => selectDate(marketDateNavigationIndex(currentDayIndex, 1, dataset.days.length))} disabled={currentDayIndex >= dataset.days.length - 1}>Next day →</button>
-          <span className="market-day-coverage">{dataset.days.length} UTC days · {dataset.candles.length.toLocaleString()} source rows</span>
+          <button type="button" onClick={() => selectDate(adjacentAvailableDayIndex(1))} disabled={currentDayIndex >= days.length - 1}>Next day →</button>
+          <span className="market-day-coverage">{days.length} UTC days · {candles.length.toLocaleString()} source rows</span>
         </div>
 
         {mode === "explore" ? (
@@ -588,9 +674,9 @@ function ReadyMarketData({ dataset }: { dataset: MarketDataset }) {
               <label className="market-speed-select"><span>Speed</span><select aria-label="Replay speed" value={speed} onChange={(event) => setSpeed(Number(event.target.value) as (typeof SPEEDS)[number])}>{SPEEDS.map((value) => <option key={value} value={value}>{value}×</option>)}</select></label>
             </div>
             <div className="market-timeline-control">
-              <label htmlFor="market-timeline">Three-day causal timeline</label>
-              <input id="market-timeline" type="range" min={0} max={dataset.candles.length - 1} step={1} value={cursorIndex} onChange={(event) => { setPlaying(false); setCursorIndex(Number(event.target.value)); }} />
-              <output htmlFor="market-timeline">{cursorIndex + 1} / {dataset.candles.length}</output>
+              <label htmlFor="market-timeline">30-day causal timeline</label>
+              <input id="market-timeline" type="range" min={0} max={candles.length - 1} step={1} value={cursorIndex} onChange={(event) => { setPlaying(false); setCursorIndex(Number(event.target.value)); }} />
+              <output htmlFor="market-timeline">{cursorIndex + 1} / {candles.length}</output>
             </div>
             <p className="market-end-state" role="status">{replayAtEnd ? "END OF DATA · Replay is paused. Press Restart to return to the first candle." : playing ? "PLAYING · future candles and values remain hidden." : "PAUSED · Step or move the timeline to inspect the causal prefix."}</p>
           </div>
@@ -614,11 +700,11 @@ function ReadyMarketData({ dataset }: { dataset: MarketDataset }) {
         <aside className="panel market-help-panel">
           <div className="panel-heading"><div><p className="eyebrow">FIRST-TIME GUIDE</p><h2>How to use this chart</h2></div><span className="market-help-mark" aria-hidden="true">?</span></div>
           <ol>
-            <li>Choose one of the three verified UTC dates.</li>
+            <li>Choose any admitted UTC date with verified candle rows.</li>
             <li>Use Explore for the complete day; zoom to 2× or 4× and pan across that date.</li>
             <li>Toggle SMA/EMA overlays, then click a candle or move the inspector slider to read OHLCV.</li>
             <li>Switch to Replay to reveal source candles through a single cursor.</li>
-            <li>Use Play, Pause, Step, Restart, speed, or the three-day timeline.</li>
+            <li>Use Play, Pause, Step, Restart, speed, or the historical timeline.</li>
             <li>Market return is price movement. Strategy return and realized PnL require separate verified strategy and execution evidence.</li>
           </ol>
         </aside>
@@ -626,7 +712,7 @@ function ReadyMarketData({ dataset }: { dataset: MarketDataset }) {
 
       <details className="market-evidence-panel">
         <summary>Source, integrity, and calculation details <span>Verified archive evidence and method notes</span></summary>
-        <p>The fixed public dataset contains {dataset.candles.length.toLocaleString()} BTCUSDT five-minute observations from 2026-09-30 through 2026-10-02 UTC. Each row is shown only after the pinned normalized digest verifies. It does not represent live market state.</p>
+        <p>The fixed public dataset contains {candles.length.toLocaleString()} BTCUSDT five-minute observations from 2026-09-15 through 2026-10-14 UTC. Each row is shown only after the pinned catalog and normalized daily digests verify. It does not represent live market state.</p>
         <MarketEvidence dataset={dataset} />
         <MarketMethodology />
       </details>
@@ -640,12 +726,16 @@ export default function MarketDataExplorer() {
 
   useEffect(() => {
     let mounted = true;
-    void resolvePublicMarketMultidayReadState(candleDocument)
+    const controller = new AbortController();
+    void fetch("/api/public-market-catalog", { cache: "no-store", signal: controller.signal })
+      .then((response) => response.json())
+      .then((payload: unknown) => resolvePublicMarketCatalogReadState(payload))
       .then((state) => { if (mounted) setReadState(state as ReadState); })
-      .catch(() => { if (mounted) setReadState({ status: "error", reason: "UNEXPECTED_READ_ERROR" }); });
-    return () => { mounted = false; };
+      .catch(() => { if (mounted) setReadState({ status: "error", reason: "PUBLIC_MARKET_CATALOG_READ_FAILED" }); });
+    return () => { mounted = false; controller.abort(); };
   }, []);
 
+  if (readState.status === "empty") return <EmptyCatalogState dataset={readState.dataset} />;
   if (readState.status !== "ready") return <EmptyMarketState state={readState} />;
   return <ReadyMarketData dataset={readState.dataset} />;
 }

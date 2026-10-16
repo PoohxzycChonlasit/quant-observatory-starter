@@ -173,3 +173,14 @@ QO-M070 Monitoring Core acceptance results:
 - The prior QO-FW001 compiled source revision and Next build ID remain historical evidence only. A listener on `127.0.0.1:3003` (PID 17300) had unknown identity during QO-FW002 and was left untouched; no production build or browser automation was performed.
 - QO-FW002 reran the required non-invasive suites successfully and rechecked the public-market normalized digest and empty Replay V1 allowlists. The verification detail, release exclusions, and safe local startup procedure are recorded in `missions/QO-FW002/`.
 - Engine research/runtime, trade records, orders, fills, outcomes, and strategy Replay eligibility remain `UNKNOWN` or source-blocked as already recorded. QO-M060 remains `PARTIAL`; no engine source or status was changed. This campaign is finished and no later mission was started.
+
+## QO-AC001 — autonomous local research workstation completion
+
+The owner-authorized campaign `QO-AUTONOMOUS-COMPLETION-001` is active in `missions/QO-AC001/`; completing a current bounded workstream does not authorize live trading, source-repository access, publication, or source scope beyond this campaign.
+
+- Mission 0 product audit is complete and committed. Mission 1 adds a separate fixed catalog for Binance USD-M Futures BTCUSDT 5-minute public history from 2026-09-15 through 2026-10-14 UTC. Current catalog evidence is 30/30 complete dates and 8,640 normalized rows with zero missing intervals; catalog SHA-256 is `a35a007b016bea8829a52cce5e52f8392e8701a8571a6af0a76f36f651aebc28`.
+- The Market Data workspace reads only the Observatory-local pinned catalog and daily partitions. Its no-store API has no caller-selected path/source, verifies catalog and partition integrity, and withholds rows on changed or malformed bytes. The accepted 864-row three-day artifact and `qo.public-market-multiday.v1` contract remain intact.
+- Source terms remain CC BY-NC-SA 4.0 for attributed local noncommercial research. This market history does not establish engine activity, strategy performance, live market conditions, orders, fills, PnL, or Replay V1 eligibility.
+- The three engine source integrations, project revisions, research/workflow/freshness/runtime states, and empty Strategy Replay V1 source allowlists are unchanged. QO-M060 remains `PARTIAL`; engine analytics remain `UNKNOWN` where no eligible run evidence exists.
+- Focused catalog/acquisition tests, typecheck, and lint pass. Campaign browser visual acceptance, screenshots, keyboard-only verification, 375px layout, and 125% zoom remain unverified under the existing browser access restriction. Full campaign completion is not claimed; Mission 2 (advanced historical market analytics) is the next active workstream.
+- Exact data provenance, tests, and limits are in `missions/QO-AC001/DATA_CATALOG_REPORT.md`; the data contract is `docs/contracts/PUBLIC_MARKET_CATALOG_V1.md`.
