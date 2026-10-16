@@ -13,6 +13,7 @@ import {
   deriveSmaCrossoverSignals,
   RESEARCH_LAB_CLASSIFICATION,
   researchSha256,
+  serializeResearchRunReportMarkdown,
   simulateSmaCrossover,
   validateResearchLabConfig,
   validateResearchRun,
@@ -109,6 +110,33 @@ test("stored run validation rejects nested schema drift even when output digest 
     Object.entries(withUnknownProvenance).filter(([key]) => !["schema_version", "run_id", "output_sha256"].includes(key)),
   ));
   assert.equal(validateResearchRun(withUnknownProvenance), false);
+});
+
+test("Markdown run reports preserve validated provenance, simulation classification, and limits", (t) => {
+  if (!fixedRun) return t.fail("Pinned source run is required for report serialization tests.");
+  const report = serializeResearchRunReportMarkdown(fixedRun);
+  assert.match(report, /Classification: `HYPOTHETICAL_OFFLINE_SIMULATION`/);
+  assert.ok(report.includes(fixedRun.run_id));
+  assert.ok(report.includes(fixedRun.output_sha256));
+  assert.ok(report.includes(fixedRun.dataset_provenance.catalog_sha256));
+  assert.ok(report.includes(fixedRun.dataset_provenance.normalized_candles_sha256));
+  assert.match(report, /Source publication timestamp: UNKNOWN/);
+  assert.match(report, /Run creation timestamp: UNKNOWN/);
+  assert.match(report, /not realized PnL, an engine backtest, a live result/);
+  assert.match(report, /not an independently validated out-of-sample result/);
+  assert.match(report, /No export timestamp is included/);
+  assert.ok(report.includes(`All ${fixedRun.fills.length} validated fills are listed.`));
+  for (const day of fixedRun.dataset_provenance.source_days) {
+    assert.ok(report.includes(day.archive_url));
+    assert.ok(report.includes(day.archive_sha256));
+    assert.ok(report.includes(day.publisher_checksum_sha256));
+    assert.ok(report.includes(day.normalized_partition_path));
+    assert.ok(report.includes(day.normalized_partition_sha256));
+  }
+
+  const changedRun = structuredClone(fixedRun);
+  changedRun.metrics.ending_equity_usdt += 1;
+  assert.throws(() => serializeResearchRunReportMarkdown(changedRun), (error) => error.code === "RESEARCH_LAB_STORED_RUN_INVALID");
 });
 
 test("SMA signals use completed closes and do not move when later candles change", () => {

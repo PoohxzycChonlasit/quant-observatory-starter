@@ -34,6 +34,7 @@ export const REPORT_DOCUMENTS = Object.freeze([
   Object.freeze({ id: "QO-AC001-M05", category: "mission", title: "QO-AC001 Mission 5 · Complete Workspace Integration", path: "missions/QO-AC001/WORKSPACE_INTEGRATION_REPORT.md", requireDeclaredStatus: true }),
   Object.freeze({ id: "QO-AC001-M06", category: "mission", title: "QO-AC001 Mission 6 · Local Storage and Operations", path: "missions/QO-AC001/LOCAL_STORAGE_OPERATIONS_REPORT.md", requireDeclaredStatus: true }),
   Object.freeze({ id: "QO-AC001-M07", category: "mission", title: "QO-AC001 Mission 7 · Reliability, Security and UX", path: "missions/QO-AC001/RELIABILITY_SECURITY_UX_REPORT.md", requireDeclaredStatus: true }),
+  Object.freeze({ id: "QO-AC001-M08", category: "mission", title: "QO-AC001 Mission 8 · End-to-End Acceptance Matrix", path: "missions/QO-AC001/E2E_ACCEPTANCE_MATRIX.md", requireDeclaredStatus: true }),
   Object.freeze({ id: "ac001-campaign-plan", category: "project", title: "QO-AC001 Campaign Plan", path: "missions/QO-AC001/CAMPAIGN_PLAN.md", requireDeclaredStatus: false }),
   Object.freeze({ id: "ac001-progress", category: "project", title: "QO-AC001 Campaign Progress", path: "missions/QO-AC001/PROGRESS.md", requireDeclaredStatus: false }),
   Object.freeze({ id: "ac001-feature-matrix", category: "project", title: "QO-AC001 Feature Completion Matrix", path: "missions/QO-AC001/FEATURE_COMPLETION_MATRIX.md", requireDeclaredStatus: false }),

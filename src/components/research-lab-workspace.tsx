@@ -171,6 +171,7 @@ type IndexData = {
 type ReadState = { status: "loading" } | { status: "ready"; index: IndexData } | { status: "error"; message: string };
 
 const MAX_BACKUP_FILE_BYTES = 20 * 1024 * 1024 + 64 * 1024;
+const MAX_RESEARCH_REPORT_BYTES = 8 * 1024 * 1024;
 
 const DEFAULT_FORM: FormState = {
   fast_period: 10,
@@ -331,6 +332,7 @@ export default function ResearchLabWorkspace() {
   const [selectedRead, setSelectedRead] = useState(false);
   const [message, setMessage] = useState("");
   const [backupBusy, setBackupBusy] = useState(false);
+  const [reportExportBusyId, setReportExportBusyId] = useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -435,6 +437,43 @@ export default function ResearchLabWorkspace() {
     }
   }
 
+  async function exportRunReport(runId: string) {
+    setReportExportBusyId(runId);
+    setMessage("Preparing a report from the validated saved run.");
+    try {
+      const response = await fetch(`/api/research-lab/report?run_id=${encodeURIComponent(runId)}`, { cache: "no-store" });
+      if (!response.ok) {
+        let payload: unknown = null;
+        try {
+          payload = await response.json();
+        } catch {
+          // Keep the typed fallback when the local endpoint did not return its error contract.
+        }
+        throw new Error(readErrorCode(payload, "RESEARCH_LAB_REPORT_EXPORT_FAILED"));
+      }
+      if (response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() !== "text/markdown") {
+        throw new Error("RESEARCH_LAB_REPORT_CONTENT_TYPE_INVALID");
+      }
+      const contentLength = Number(response.headers.get("content-length"));
+      if (Number.isFinite(contentLength) && contentLength > MAX_RESEARCH_REPORT_BYTES) {
+        throw new Error("RESEARCH_LAB_REPORT_TOO_LARGE");
+      }
+      const blob = await response.blob();
+      if (blob.size === 0 || blob.size > MAX_RESEARCH_REPORT_BYTES) throw new Error("RESEARCH_LAB_REPORT_SIZE_INVALID");
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = `qo-research-run-${runId}.md`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
+      setMessage("Downloaded a Markdown report for the validated hypothetical run. Source timestamps and limits are preserved.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "RESEARCH_LAB_REPORT_EXPORT_FAILED");
+    } finally {
+      setReportExportBusyId(null);
+    }
+  }
+
   async function restoreSavedRuns(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = "";
@@ -522,7 +561,7 @@ export default function ResearchLabWorkspace() {
         </section>
       </div>
 
-      {selectedRead && selectedRun ? <RunDetail run={selectedRun} /> : null}
+      {selectedRead && selectedRun ? <RunDetail run={selectedRun} onExportReport={exportRunReport} exportBusy={reportExportBusyId === selectedRun.run_id} /> : null}
 
       <section className="panel research-lab-runs-panel" aria-label="Saved run comparison">
         <div className="panel-heading"><div><p className="eyebrow">LOCAL MANIFESTS / SAME FIXED PERIOD</p><h2>Run comparison</h2></div>
@@ -555,13 +594,18 @@ export default function ResearchLabWorkspace() {
   );
 }
 
-function RunDetail({ run }: { run: ResearchRun }) {
+function RunDetail({ run, onExportReport, exportBusy }: { run: ResearchRun; onExportReport: (runId: string) => void; exportBusy: boolean }) {
   const metrics = run.metrics;
   const lastFills = run.fills.slice(-12).reverse();
   return (
     <section className="panel research-lab-result" aria-label="Selected hypothetical simulation result">
       <div className="panel-heading"><div><p className="eyebrow">HYPOTHETICAL_OFFLINE_SIMULATION / DETERMINISTIC OUTPUT</p><h2>Saved run evidence</h2></div><span className="research-lab-code">{run.schema_version}</span></div>
       <div className="research-lab-manifest-stamp"><span>RUN ID</span><code>{run.run_id}</code><span>OUTPUT SHA-256</span><code>{run.output_sha256}</code></div>
+      <div className="research-lab-report-action">
+        <button type="button" className="text-button" onClick={() => onExportReport(run.run_id)} disabled={exportBusy}>
+          {exportBusy ? "REPORT BUSY…" : "Download validated Markdown report"}
+        </button>
+      </div>
       <div className="research-lab-metric-grid">
         <Metric label="HYPOTHETICAL RETURN" value={formatPercent(metrics.hypothetical_return_fraction)} detail="ending marked equity / initial hypothetical cash − 1" />
         <Metric label="PORTFOLIO MAX DRAWDOWN" value={formatPercent(metrics.max_drawdown_fraction)} detail="close-marked equity peak to trough" />

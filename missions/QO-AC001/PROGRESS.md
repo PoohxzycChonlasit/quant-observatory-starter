@@ -2,7 +2,7 @@
 
 ## Current checkpoint
 
-- Campaign: `QO-AUTONOMOUS-COMPLETION-001`, owner-authorized for sequential Missions 0–9. Missions 6 and 7 are closed `PARTIAL`; current mission: **Mission 8 — End-to-End Integration**. Continue within the approved local Observatory scope; stop after Mission 9.
+- Campaign: `QO-AUTONOMOUS-COMPLETION-001`, owner-authorized for sequential Missions 0–9. Missions 6 and 7 are closed `PARTIAL`; current mission: **Mission 8 — End-to-End Integration**. M8 implementation and deterministic checks are complete; record its atomic checkpoint before beginning Mission 9. Stop after Mission 9.
 - Repository: `C:\quant\quant-observatory-starter`; branch `main`.
 - Mission 7 code checkpoint HEAD: `4e6ac2dc1943090fe11c40ceaebb2c622d8b2a19` (`feat: close QO-AC001 mission 7`); the worktree was clean after this commit.
 - Mission 6 code checkpoint HEAD: `8fa51f627113ab15c97c85e31459b30023c8e325`. Mission 6 implementation commits: `c462a4b` — `feat: add QO-AC001 local backup and safe operations`; `8fa51f6` — `fix: match local restore origin to loopback host`.
@@ -39,6 +39,9 @@
 - The root repository still has legacy lock identity `76c8f9b7-1cfb-49c9-a07c-c6bdc0d8e849`, PID 32948, command `serve`, with no recorded port. Its child PID 17300 serves the previously verified build `adde6cf0-938e-4736-a0e9-f117fc0468d8` on `127.0.0.1:3003`. This older runner was not stopped and `.next-qo-full-web` was not overwritten. The Desktop shortcut target/arguments/working directory were inspected but it was not launched. Browser screenshots/visual acceptance remain unavailable under policy.
 - M7 `node --test tests\local-runner-contract.test.mjs tests\reporting-workspace.test.mjs` — **12 passed, 0 failed, 0 skipped**. `node --test tests\research-lab.test.mjs tests\local-journal-notes.test.mjs tests\reporting-workspace.test.mjs` — **31 passed, 0 failed, 1 skipped** (the existing Research Lab symlink fixture lacks Windows permissions). `npm run lint`, `npm run typecheck`, two `node --check` calls, and `git diff --check` — **PASS**. The directory-redirection fixture successfully created and rejected a Windows junction. The current-root report index returned 32 records and M7 `AVAILABLE` / `VERIFIED`, declared `PARTIAL`, digest `87431f611f2e430483d137371e70bf11df2cf83b9e52cd54e21c6901229caff7`.
 - M7 read-only launcher status returned `LEGACY_PRESENT`, identity `76c8f9b7-1cfb-49c9-a07c-c6bdc0d8e849`, PID 32948 `PRESENT_UNVERIFIED`, and port 3003 `OCCUPIED`. No process identity was inferred from PID presence, and the runner/output were not changed. The child PID 17300 was verified only during M6; M7 did not re-identify it.
+- M8 added the twelve-workflow acceptance matrix, a strict validated Research Lab Markdown serializer, and a query-only report download route that reads one locally saved validated run. The report binds the run/output and pinned source digests, includes all 30 per-day provenance references, states UNKNOWN for absent creation/publication timestamps, and preserves hypothetical-only and OHLCV limitations. A changed run is rejected; the generated report is bounded to 8 MiB and uses no-store headers.
+- M8 deterministic groups: `node --test tests\global-monitor.test.mjs tests\futures-workflow-contract.test.mjs tests\navigation-state.test.mjs tests\reporting-workspace.test.mjs tests\local-runner-contract.test.mjs` — 35 passed; `node --test tests\public-market-catalog.test.mjs tests\public-market-multiday-contract.test.mjs tests\market-chart-model.test.mjs tests\market-analytics.test.mjs tests\market-research-analytics.test.mjs` — 53 passed; `node --test tests\research-lab.test.mjs tests\local-journal-notes.test.mjs tests\preferences.test.mjs tests\diagnostics-model.test.mjs tests\mission-center.test.mjs tests\local-runner-contract.test.mjs` — 60 passed, 1 skipped (Windows symlink creation unavailable). These are per-command totals and the runner tests overlap. `npm run lint` and the final `npm run typecheck` pass. The current-root report index has 33 records; M8 is `AVAILABLE` / `VERIFIED`, declared `PARTIAL`, digest `d628833243ff6d19f02ea4100654d0f7a37c28219076c1defa7cd22e04c40792`.
+- M8 closes `PARTIAL`: browser workflow claims remain policy-denied/unverified, and production report/restore route smoke is reserved for M9. The first and third test groups repeat launcher tests. Browser/E2E results, owner attestations, and engine evidence were not fabricated.
 - The final release gate will repeat `npm test` and run the required Python suites and production build in Mission 9. Browser screenshots/observations, Light/Dark visual acceptance, 375px layout, 125% zoom, and keyboard-only walkthrough are not available under the active browser policy; do not claim them.
 
 ## Known limits and risks
@@ -51,9 +54,9 @@
 - The browser-local note compare-before-write check is not atomic. Two writes that interleave between comparison and storage may still race; reload resolves ordinary stale-tab state but is not a transactional guarantee.
 - No task-owned network request, build, or persistent background task is running.
 
-## Mission 8 — next executable step
+## Mission 8 checkpoint — ready to commit
 
-Create and verify the 12-workflow deterministic end-to-end acceptance matrix. Exercise implemented workflows using automated contracts, components, and APIs where possible; mark source-blocked engine evidence and browser-only behavior explicitly. Keep the locked pixel-inspired design, fixed source allowlists, engine statuses, root port 3003 runner, catalog hashes, and Replay V1 gates unchanged. Browser access remains denied; do not use automation or alternate control surfaces. Continue to Mission 9 after the M8 checkpoint.
+Review the M8 diff, commit the report serializer/route, acceptance matrix, fixed Reports entry, and campaign checkpoint atomically, then continue to Mission 9. M9 must run the required release commands and production smoke in an isolated checkout without touching the pre-existing root port 3003 runner or `.next-qo-full-web` output. Browser access remains denied; do not use automation or alternate control surfaces.
 
 ## Remaining campaign sequence
 
