@@ -2,56 +2,50 @@
 
 ## Current checkpoint
 
-- Campaign: `QO-AUTONOMOUS-COMPLETION-001`, active and owner-authorized through Missions 0–9.
-- Current mission: Mission 3 — isolated hypothetical Research Lab.
-- Git: branch `main`; Mission 2 implementation commit `38869d550ba02d29816f1f9f64024622ffd8653d`. This progress checkpoint is a follow-up documentation commit; verify current HEAD after it.
-- Completed campaign commits: Mission 0 `aa44c7af14133c1c4a763ef77deda7acdbe03b1e`; Mission 1 `6ae4a2fc0f674496eef9ea2889b58c2ff1f8a76f`; Mission 2 `38869d550ba02d29816f1f9f64024622ffd8653d`.
-- The accepted 30-day catalog is fixed to Binance USD-M Futures BTCUSDT 5-minute public history for 2026-09-15 through 2026-10-14 UTC. Its 30 daily partitions contain 8,640 source rows with zero missing intervals; catalog SHA-256 is `a35a007b016bea8829a52cce5e52f8392e8701a8571a6af0a76f36f651aebc28`.
-- The app reads only the exact pinned catalog and fixed daily partitions. No live source, engine repository, order path, or collector is enabled. Replay V1 source allowlists remain empty.
+- Campaign: `QO-AUTONOMOUS-COMPLETION-001`, owner-authorized for sequential Missions 0–9. Current mission: **Mission 4 — Engine Evidence Readiness**. Continue within the approved local Observatory scope; stop after Mission 9.
+- Repository: `C:\quant\quant-observatory-starter`; branch `main`.
+- Last implementation commit: `c93db98b980b65f858ad472cea54ff5e86a7272b` — Mission 3 Research Lab. The worktree was clean at this commit before this progress checkpoint edit.
+- Completed mission commits: M0 `aa44c7af14133c1c4a763ef77deda7acdbe03b1e`; M1 `6ae4a2fc0f674496eef9ea2889b58c2ff1f8a76f`; M2 `38869d550ba02d29816f1f9f64024622ffd8653`; M3 `c93db98b980b65f858ad472cea54ff5e86a7272b`.
+- Current admitted market source is the fixed Binance USD-M Futures BTCUSDT 5m catalog, 2026-09-15 through 2026-10-14 UTC: 30/30 days, 8,640 candles, no gaps. Catalog SHA-256 `a35a007b016bea8829a52cce5e52f8392e8701a8571a6af0a76f36f651aebc28`; combined normalized candle SHA-256 `ec158529eb32c2a5ccfdee59760ed90ddc9095a80bdc1cf4fe5d15e032e4c8b0`.
+- Replay V1 production source allowlists remain empty. The engine project states and source identities have not been changed by this campaign. Do not infer engine activity, outcomes, orders, fills, PnL, or runtime from market data or the Lab.
 
-## Completed
+## Completed missions
 
-- Mission 0 product-completion audit committed in `aa44c7a`; baseline findings remain evidence-linked in `docs/roadmap/FULL_PRODUCT_COMPLETION.md` and `missions/QO-AC001/FEATURE_COMPLETION_MATRIX.md`.
-- Mission 1 acquisition, immutable daily catalog, fixed-path API, Market Data integration, evidence details, and missing/error handling committed in `6ae4a2f`.
-- Reused three accepted raw days and acquired only the remaining 27 dates from the exact approved host. Recorded 54 HTTP 200 responses, exact effective URLs, no redirects, one attempt per URL, publisher checksums, raw/normalized digests, and observed versus unknown timestamps separately.
-- Fixed the existing analytics row ceiling at 8,640 so the 30-day Explore/Replay prefixes work; formulas and row semantics were unchanged. Added a bound and late-cursor no-lookahead regression test.
-- Independent read-only review found and the integrator fixed missing-partition misclassification, undefined static-archive `STALE`, and the future zero-row state path. Runtime admission for a partial catalog remains intentionally blocked until its exact digest is reviewed and pinned.
-- Mission 1 report: `missions/QO-AC001/DATA_CATALOG_REPORT.md`; schema: `docs/contracts/PUBLIC_MARKET_CATALOG_V1.md`.
-- Mission 2 is committed as `38869d5`. Added `qo.market-research-analytics.v1`, strict 8,640-row bounds, causal return/volatility/market-price drawdown/volume calculations, daily and UTC-hour comparisons, complete 15m/1h aggregates, numerical validation, and a distinct market-only Analytics block. Engine metrics remain `UNKNOWN` and Strategy Replay V1 allowlists remain empty.
-- Mission 2 contract/report: `docs/contracts/MARKET_RESEARCH_ANALYTICS_V1.md` and `missions/QO-AC001/MARKET_ANALYTICS_REPORT.md`. Project status, integration matrix, reporting contract, feature matrix, and campaign plan are updated.
+- **Mission 0 — product audit:** committed `aa44c7a`; inventory and evidence classifications are in `docs/roadmap/FULL_PRODUCT_COMPLETION.md` and `FEATURE_COMPLETION_MATRIX.md`.
+- **Mission 1 — historical catalog:** committed `6ae4a2f`; reused three accepted raw days and acquired only 27 missing days from the exact authorized host. Catalog, validation, limits, source terms and integrity evidence are in `docs/contracts/PUBLIC_MARKET_CATALOG_V1.md` and `DATA_CATALOG_REPORT.md`.
+- **Mission 2 — market analytics:** committed `38869d5`; added causal descriptive calculations, full-catalog daily/hour/timeframe summaries, and the separate Analytics block. Contract/report are `docs/contracts/MARKET_RESEARCH_ANALYTICS_V1.md` and `MARKET_ANALYTICS_REPORT.md`.
+- **Mission 3 — Offline Research Lab:** committed `c93db98`; added a separate fixed-source SMA simulator, deterministic run/output digests, exact nested validation, same-origin loopback API and bounded local store. Contract/report are `docs/contracts/RESEARCH_LAB_V1.md` and `RESEARCH_LAB_VERIFICATION.md`. Outputs are `HYPOTHETICAL_OFFLINE_SIMULATION`; the forward segment is unsealed, and unkeyed digests are not tamper-proof evidence.
+- M3 independent read-only review found a peak-timestamp bug and a direct model-boundary candle-digest gap. Both were fixed; dedicated regressions pass, and follow-up review found no remaining actionable issue in the bounded model/store/API scope.
 
 ## Verification
 
-- `node --test tests/public-market-catalog.test.mjs tests/public-market-multiday-contract.test.mjs tests/market-analytics.test.mjs` — PASS, 27/27.
-- `py -3 -m unittest discover -s tests -p test_public_market_catalog_acquisition.py -v` — PASS, 8/8.
-- `py -3 -m py_compile scripts\acquire_public_market_catalog.py scripts\build_public_market_catalog.py` — PASS.
-- `py -3 scripts/build_public_market_catalog.py` — PASS; 30/30 days, 8,640 rows, zero gaps; unchanged normalized digest `ec158529eb32c2a5ccfdee59760ed90ddc9095a80bdc1cf4fe5d15e032e4c8b0`.
-- `npm run lint` — PASS.
-- `npm run typecheck` — PASS.
-- `git diff --cached --check` — PASS before Mission 1 commit.
-- Mission 2 `node --test tests/market-research-analytics.test.mjs tests/market-analytics.test.mjs tests/public-market-catalog.test.mjs tests/public-market-multiday-contract.test.mjs` — PASS, 39/39.
-- Mission 2 `npm run typecheck` — PASS; `npm run lint` — PASS; `git diff --cached --check` — PASS before commit `38869d5`.
-- No full `npm test` or production build has been run in this campaign checkpoint. Mission 9 retains full regression/build commands. Browser automation remains restricted; screenshots, keyboard walkthrough, Light/Dark visual review, mobile 375px, and 125% zoom are unverified.
+- M3 focused integration: `node --test tests/research-lab.test.mjs tests/market-research-analytics.test.mjs tests/market-analytics.test.mjs tests/public-market-catalog.test.mjs tests/public-market-multiday-contract.test.mjs` — **PASS, 53 passed, 0 failed, 1 skipped**. The skipped symlink test is due to Windows symlink permissions; no symlink behavior is claimed as verified on this host.
+- `npm run typecheck` — **PASS**, exit 0.
+- `npm run lint` — **PASS**, exit 0.
+- `git diff --cached --check` before the M3 commit — **PASS**.
+- M1 acquisition evidence and focused Python checks are documented in `DATA_CATALOG_REPORT.md`; M2 test results are in `MARKET_ANALYTICS_REPORT.md`.
+- Full `npm test`, release Python suites, and production build are deferred to Mission 9. Browser screenshots/observations, Light/Dark visual acceptance, 375px layout, 125% zoom, and keyboard-only walkthrough are not available under the active browser policy; do not claim them.
 
 ## Known limits and risks
 
-- Only the exact complete catalog digest is admitted by the current UI. A builder-produced partial catalog is recorded but withheld until a later exact revision is reviewed and pinned. A missing daily partition from the pinned catalog is an integrity `ERROR`; an absent catalog is `UNKNOWN`.
-- Static historical archives have no defined freshness window; `STALE` is rejected for this catalog. Do not infer source age from archive `Last-Modified` as runtime freshness.
-- Parent-directory replacement races remain possible on Windows despite fixed paths, symlink checks, bounded reads, and before/after file identity checks. Existing Futures adapter Git metadata/index race was not exercised or changed.
-- Builder does not independently validate the entire historical ledger reservation/completion sequence. Earlier accepted request receipts cannot retrospectively prove absence of an interrupted attempt before each successful legacy record.
-- A `next start` process on loopback port 3003 was observed during earlier preflight with build ownership unverified and left untouched. Recheck current listener identity and the isolated `scripts/qo-local.mjs` output target before any build/start operation; never stop an unknown process or overwrite its output.
-- CC BY-NC-SA 4.0 data is for attributed local noncommercial research only.
+- Source terms remain CC BY-NC-SA 4.0 under attributed local noncommercial research only. Do not publish or commercially redistribute the catalog.
+- Engine research, runtime, trade/outcome evidence and strategy Replay admission remain source-blocked or `UNKNOWN` as specified by the current Integration Matrix. Do not inspect new trading-project paths.
+- The Windows local run store uses fixed paths, bounded reads, symlink checks, and before/after file identity checks, but a concurrent parent-directory replacement race remains possible. The pre-existing Futures Git metadata/index race was not exercised.
+- At the latest checkpoint, `.qo-runtime/active-runner.json` identifies PID 32948 as `node scripts/qo-local.mjs serve --port 3003`; child PID 17300 is the Next server process. These processes were not started or stopped by this Mission 3 turn. Do not signal them, reuse their session, or overwrite `.next-qo-full-web` while the lock/process remains active. Recheck identity and lock ownership during Mission 6/9.
+- No task-owned network request, build, or persistent background task is running.
 
-## Mission 3 next executable step
+## Mission 4 — next executable step
 
-Mission 2 is closed for engineering acceptance; visual acceptance remains a later UX task. Mission 3 is now active. Read its campaign-specific requirements before implementation, then build the isolated deterministic hypothetical Research Lab with next-observable-price timing, explicit fees/slippage/risk/limit semantics, reproducibility evidence, and no connection to engines, Strategy Replay, orders, or live/paper execution.
+Create Observatory-side, source-neutral versioned contracts for evidence envelopes and the specified event/run/dataset/strategy/risk/incident/heartbeat/receipt/resource fields. Add strict validation, bounded sizes/counts, deduplication/ordering semantics, explicit source permissions/error states, and a minimal owner-approval manifest. Use synthetic fixtures only in tests. Do not inspect engine repositories, add new source paths, or make an adapter appear live. If exports are missing, write a precise integration request that names only the missing evidence fields and proposed safe adapter boundary.
+
+Expected changes: a new source-neutral contract document and validator, deterministic contract tests, approved allowlist/manifest documentation and campaign status/report updates. Preserve the existing fixed-source adapters and empty Replay V1 allowlists.
 
 ## Remaining campaign sequence
 
-Mission 2 quant analytics → Mission 3 isolated hypothetical Research Lab → Mission 4 engine evidence readiness → Mission 5 workspace integration → Mission 6 local operations → Mission 7 reliability/security/UX → Mission 8 deterministic end-to-end matrix → Mission 9 release candidate and owner handoff. Do not start work outside Missions 0–9, and do not enable live trading or widen source access.
+Mission 4 engine-evidence readiness → Mission 5 workspace integration → Mission 6 local operations → Mission 7 reliability/security/UX → Mission 8 deterministic end-to-end matrix → Mission 9 final release candidate and owner handoff. Continue automatically within these authorized bounded tasks. Stop at genuine source, safety, process-ownership, or resource boundaries and record the precise blocker.
 
 ## Resource/process cleanup
 
-- No task-owned network request, build, or server process is running at this checkpoint.
-- The earlier port-3003 listener was not stopped. Verify its current identity before any build or startup activity.
-- Three read-only reviewers completed; no delegated writer or overlapping edit is active.
+- No new task-owned process or network activity remains.
+- Existing serve runner PID 32948 and child PID 17300 remain active and untouched; build output ownership is not available for this session while they hold the runtime lock.
+- The Mission 3 implementation and its evidence are committed. This file is the active Mission 4 checkpoint; commit its update after verifying the repository state.
