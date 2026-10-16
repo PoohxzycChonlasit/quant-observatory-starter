@@ -1,4 +1,4 @@
-# Integration matrix — engine snapshot accepted at M030, source reviews through QO-FE002, market data through QO-PD001
+# Integration matrix — engine snapshot accepted at M030, registry metadata through QO-DR001, market data through QO-PD001
 
 The three-engine source snapshot was checked at `2026-10-15T22:09:14.705Z` (2026-10-16 05:09:14.705 +07) and reused by M040–M070; M070 did not refresh external repository revisions. QO-PD001 adds one separate public historical-market artifact below; it does not update engine source identities or workflow/research/freshness/runtime statuses. Unsupported engine information remains `UNKNOWN`.
 
@@ -104,3 +104,11 @@ QO-M040 adds derived workspaces over the accepted M030 status and a fixed set of
 - The Market Data Explorer draws only the source candle prefix through its playback cursor. The production strategy Replay V1 allowlists remain empty and QO-M060 remains `PARTIAL`; no market data was admitted to strategy replay.
 - The official README and terms were read on `github.com` during preflight, outside PD001's explicit `data.binance.vision` public-network host allowlist. This deviation is disclosed in `missions/QO-PD001/SECURITY_REVIEW.md`; only the approved Binance data and checksum URLs were used for acquisition.
 - QO-PD001 closes `PARTIAL` due that preflight scope deviation. Exact source evidence, contract semantics, test results, browser observations, and remaining risks are in `missions/QO-PD001/`.
+
+## QO-DR001 Futures dataset registry metadata review
+
+- The exact committed registry blob at the accepted Futures revision was checked as mode `100644`, Git blob `0dc0388653122889b7123af591cd08baac1a6ab1`, 13,098 bytes, SHA-256 `89acac73f3ee329c4cde5d839024e439346bb3aeb7d51ebf4af66d17d8ab0f54`. Its bounded JSON parse passed duplicate-key rejection and registry-level consistency checks.
+- No entry met the positive-evidence test for `PUBLIC_CANDIDATE`: the review did not establish an explicit public/non-protected data class together with an authorized historical replay research use. Restricted versus unknown details and counts are withheld because source permission to publish those aggregates was not established.
+- The registry's dataset IDs, relative references, provenance claims, and fingerprints do not prove an artifact exists or validate its bytes. No referenced path or dataset content was read. Replay V1 field mapping remains unverified for any candidate.
+- This metadata review does not change engine workflow/research/runtime status. QO-M060 remains `PARTIAL`, the production Replay V1 allowlists remain empty, and the separate QO-PD001 Binance market sample is not a strategy replay source. The known Futures logical-ID/remote-slug discrepancy from QO-FE002 remains unresolved.
+- QO-DR001 closes `PARTIAL`; see `missions/QO-DR001/` for exact evidence, redaction, and the next owner decision.
