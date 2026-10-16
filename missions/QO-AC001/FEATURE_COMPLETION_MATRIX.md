@@ -48,6 +48,15 @@ The baseline classifications above remain a historical Mission 0 inventory. Curr
 | 30-day public historical market catalog | `WORKING_VERIFIED` | `docs/contracts/PUBLIC_MARKET_CATALOG_V1.md`; fixed pinned catalog and 30 normalized partitions. | Attributed CC BY-NC-SA 4.0 local noncommercial use only; browser visual evidence remains pending. |
 | Descriptive market analytics | `WORKING_VERIFIED` | `docs/contracts/MARKET_RESEARCH_ANALYTICS_V1.md`; 8,640-row catalog and causal calculation tests. | This is market history only; browser visual evidence remains pending. |
 | Offline hypothetical Research Lab | `WORKING_VERIFIED` | `docs/contracts/RESEARCH_LAB_V1.md`; `missions/QO-AC001/RESEARCH_LAB_VERIFICATION.md`; deterministic run and nested-schema/integrity tests. | One fixed SMA hypothesis and 30-day sample; forward segment is unsealed; run hashes are unkeyed; browser visuals remain unverified. |
-| Engine evidence readiness | `INCOMPLETE` | Mission 4 is active; no source-neutral v1 contract or approval manifest has been accepted yet. | Do not open engine paths or imply a live adapter. |
+| Engine evidence readiness | `INCOMPLETE` | At the Mission 3 checkpoint, no source-neutral v1 contract or approval manifest had been accepted yet. | Do not open engine paths or imply a live adapter. |
 | Strategy Replay V1 | `SOURCE_BLOCKED` | `missions/QO-M060/SOURCE_ELIGIBILITY_MATRIX.md`; production allowlists remain empty. | Public market and hypothetical Lab outputs are not eligible engine replay evidence. |
 | Engine runtime, research outcomes and engine performance | `SOURCE_BLOCKED` / `UNKNOWN` by field | Accepted source contracts and the existing Integration Matrix. | No new source access or source evidence was used in Missions 1–3. |
+
+## Campaign progress — after Mission 4
+
+Mission 4 completes the Observatory-side contract and documents what is not established by current approved source surfaces. This does not advance engine source integration status.
+
+| Capability | Current campaign status | Evidence | Remaining limit |
+|---|---|---|---|
+| Source-neutral engine evidence contract | `WORKING_VERIFIED` | `docs/contracts/ENGINE_EVIDENCE_V1.md`; `src/lib/engine-evidence-contract.js`; `tests/engine-evidence-contract.test.mjs` (synthetic fixtures only). Exact provenance, typed record union, bounds, ordering, cross-references, and distinct availability/freshness/runtime fields are checked. | Validator does not authenticate source identity or grant permission. It is not connected to a production adapter. |
+| Engine evidence access | `SOURCE_BLOCKED` / `UNKNOWN` by project and field | `missions/QO-AC001/ENGINE_EVIDENCE_INTEGRATION_REQUEST.md`; `source-approval-manifest.json` has zero entries; production engine-evidence path lists are empty. | Futures remains workflow-document-only, Polymarket remains README/schema-only, and OV1 identity remains `UNKNOWN`. Fresh owner authorization and a code-owned exact allowlist are prerequisites for any new artifact. |
