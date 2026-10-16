@@ -570,6 +570,9 @@ tbody tr:hover, tbody tr.selected-row { background: color-mix(in srgb, var(--ser
 .research-lab-form-footer > span { flex: 1 1 190px; color: var(--quiet); font: 8px/1.5 var(--mono); }
 .research-lab-form-footer button { min-height: 34px; }
 .research-lab-form-footer button:disabled { opacity: .6; cursor: not-allowed; }
+.research-lab-form-footer label { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; color: var(--accent-text); font-size: 9px; cursor: pointer; }
+.research-lab-form-footer input[type="file"] { max-width: 190px; color: var(--quiet); font: 8px/1.4 var(--mono); }
+.research-lab-form-footer input[type="file"]:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
 .research-lab-evidence-list { margin: 0 12px; padding: 0; }
 .research-lab-evidence-list > div { display: grid; grid-template-columns: minmax(96px, .32fr) minmax(0, 1fr); gap: 7px; padding: 7px 0; border-top: 1px solid var(--line); }
 .research-lab-evidence-list dt { color: var(--quiet); font: 8px/1.45 var(--mono); }
@@ -628,6 +631,9 @@ tbody tr:hover, tbody tr.selected-row { background: color-mix(in srgb, var(--ser
 .journal-note-form input:focus-visible, .journal-note-form textarea:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 1px; }
 .journal-note-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 12px; }
 .journal-note-actions > span { margin-left: auto; color: var(--quiet); font: 8px var(--mono); }
+.journal-note-import { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.journal-note-import input[type="file"] { max-width: 170px; color: var(--quiet); font: 8px/1.4 var(--mono); }
+.journal-note-import input[type="file"]:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
 .journal-note-actions button:disabled { opacity: .55; cursor: not-allowed; }
 .journal-note-state { margin: 8px 12px; color: var(--muted); font-size: 9px; line-height: 1.5; overflow-wrap: anywhere; }
 .journal-note-state.status-error { color: var(--critical); }

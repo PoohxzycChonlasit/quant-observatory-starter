@@ -11,15 +11,18 @@ const RUNS_DIRECTORY = "runs";
 const MAX_RUNS = 20;
 const MAX_RUN_BYTES = 2 * 1024 * 1024;
 const MAX_STORE_BYTES = 20 * 1024 * 1024;
+const BACKUP_SCHEMA = "qo.research-lab-backup.v1";
+const MAX_BACKUP_REQUEST_BYTES = MAX_STORE_BYTES + 64 * 1024;
 const CHUNK_BYTES = 16 * 1024;
 let saveQueue = Promise.resolve();
 
 export class ResearchLabStoreError extends Error {
-  /** @param {string} code */
-  constructor(code) {
+  /** @param {string} code @param {Record<string, unknown>} [details] */
+  constructor(code, details = {}) {
     super(code);
     this.name = "ResearchLabStoreError";
     this.code = code;
+    this.details = details;
   }
 }
 
@@ -160,34 +163,144 @@ async function readRunFile(directory, filename) {
 }
 
 /** @param {string} repoRoot */
-export async function readResearchRunsAtRoot(repoRoot) {
+async function readResearchRunRecordsAtRoot(repoRoot) {
   try {
     const directory = await locateStoreDirectory(repoRoot, false);
-    if (!directory) return { status: "empty", runs: [], total_bytes: 0 };
+    if (!directory) return { status: "empty", records: [], total_bytes: 0 };
     const entries = await readdir(directory, { withFileTypes: true });
     const filenames = entries.filter((entry) => /^[0-9a-f]{64}\.json$/.test(entry.name)).map((entry) => entry.name).sort();
     const unexpected = entries.filter((entry) => !/^[0-9a-f]{64}\.json$/.test(entry.name)
       && !/^\.[0-9a-f]{64}\.[0-9a-f-]{36}\.tmp$/.test(entry.name));
     if (unexpected.length > 0 || filenames.length > MAX_RUNS) throw new ResearchLabStoreError("RESEARCH_LAB_STORE_CONTENT_INVALID");
-    /** @type {Array<Record<string, any>>} */
-    const runs = [];
+    /** @type {Array<{ run: Record<string, any>, bytes: Buffer }>} */
+    const records = [];
     let totalBytes = 0;
     for (const filename of filenames) {
       const result = await readRunFile(directory, filename);
       totalBytes += result.bytes.length;
       if (totalBytes > MAX_STORE_BYTES) throw new ResearchLabStoreError("RESEARCH_LAB_STORE_SIZE_INVALID");
-      runs.push(result.run);
+      records.push(result);
     }
-    runs.sort((left, right) => left.run_id.localeCompare(right.run_id));
+    records.sort((left, right) => left.run.run_id.localeCompare(right.run.run_id));
     return {
-      status: runs.length > 0 ? "available" : "empty",
-      runs: runs.map((run) => summarizeResearchRun(run)),
+      status: records.length > 0 ? "available" : "empty",
+      records,
       total_bytes: totalBytes,
     };
   } catch (error) {
     if (error instanceof ResearchLabStoreError) throw error;
     throw new ResearchLabStoreError("RESEARCH_LAB_STORE_READ_FAILED");
   }
+}
+
+/** @param {string} repoRoot */
+export async function readResearchRunsAtRoot(repoRoot) {
+  const result = await readResearchRunRecordsAtRoot(repoRoot);
+  return {
+    status: result.status,
+    runs: result.records.map(({ run }) => summarizeResearchRun(run)),
+    total_bytes: result.total_bytes,
+  };
+}
+
+/** @param {unknown} value @returns {{ schema_version: string, runs: Array<Record<string, any>>, total_bytes: number, records: Array<{ run: Record<string, any>, bytes: Buffer }> }} */
+export function validateResearchLabBackup(value) {
+  /** @param {Record<string, any>} record @param {string[]} keys */
+  const exactKeys = (record, keys) => {
+    const actual = Object.keys(record).sort();
+    const expected = [...keys].sort();
+    return actual.length === expected.length && actual.every((key, index) => key === expected[index]);
+  };
+  const plainRecord = value !== null && typeof value === "object" && !Array.isArray(value)
+    && (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null);
+  if (!plainRecord) throw new ResearchLabStoreError("RESEARCH_LAB_BACKUP_INVALID");
+  const backup = /** @type {Record<string, any>} */ (value);
+  if (!exactKeys(backup, ["schema_version", "runs"])
+    || backup.schema_version !== BACKUP_SCHEMA || !Array.isArray(backup.runs) || backup.runs.length > MAX_RUNS) {
+    throw new ResearchLabStoreError("RESEARCH_LAB_BACKUP_INVALID");
+  }
+
+  const ids = new Set();
+  let totalBytes = 0;
+  const records = [];
+  for (const run of backup.runs) {
+    if (!validateResearchRun(run) || ids.has(run.run_id)) {
+      throw new ResearchLabStoreError("RESEARCH_LAB_BACKUP_INVALID");
+    }
+    const bytes = Buffer.from(canonicalResearchJson(run), "utf8");
+    if (bytes.length <= 0 || bytes.length > MAX_RUN_BYTES) {
+      throw new ResearchLabStoreError("RESEARCH_LAB_RUN_TOO_LARGE");
+    }
+    totalBytes += bytes.length;
+    if (totalBytes > MAX_STORE_BYTES) throw new ResearchLabStoreError("RESEARCH_LAB_STORE_SIZE_INVALID");
+    ids.add(run.run_id);
+    records.push({ run, bytes });
+  }
+  return { schema_version: BACKUP_SCHEMA, runs: records.map(({ run }) => run), total_bytes: totalBytes, records };
+}
+
+/** Export only validated records from the fixed Observatory-local store. */
+/** @param {string} repoRoot */
+export async function createResearchLabBackupAtRoot(repoRoot) {
+  const current = await readResearchRunRecordsAtRoot(resolve(repoRoot));
+  const backup = validateResearchLabBackup({ schema_version: BACKUP_SCHEMA, runs: current.records.map(({ run }) => run) });
+  return { schema_version: backup.schema_version, runs: backup.runs };
+}
+
+/** @param {string} repoRoot @param {unknown} backup */
+export async function restoreResearchLabBackupAtRoot(repoRoot, backup) {
+  const validated = validateResearchLabBackup(backup);
+  const root = resolve(repoRoot);
+  const current = await readResearchRunRecordsAtRoot(root);
+  const existingById = new Map(current.records.map((record) => [record.run.run_id, record]));
+  const toRestore = [];
+  const alreadyPresent = [];
+  let addedBytes = 0;
+
+  for (const record of validated.records) {
+    const existing = existingById.get(record.run.run_id);
+    if (existing) {
+      if (!existing.bytes.equals(record.bytes)) throw new ResearchLabStoreError("RESEARCH_LAB_BACKUP_ID_CONFLICT");
+      alreadyPresent.push(record.run.run_id);
+      continue;
+    }
+    toRestore.push(record.run);
+    addedBytes += record.bytes.length;
+  }
+  if (current.records.length + toRestore.length > MAX_RUNS || current.total_bytes + addedBytes > MAX_STORE_BYTES) {
+    throw new ResearchLabStoreError("RESEARCH_LAB_STORE_FULL");
+  }
+
+  const restored = [];
+  for (const run of toRestore) {
+    try {
+      await saveResearchRunInternal(root, run);
+      restored.push(run.run_id);
+    } catch (error) {
+      if (restored.length > 0) {
+        throw new ResearchLabStoreError("RESEARCH_LAB_BACKUP_RESTORE_PARTIAL", { persisted_run_ids: restored });
+      }
+      throw error;
+    }
+  }
+  return {
+    status: "available",
+    restored_run_ids: restored,
+    already_present_run_ids: alreadyPresent,
+    total_bytes: current.total_bytes + addedBytes,
+  };
+}
+
+/** Export and restore always resolve inside this Observatory repository. */
+export async function createResearchLabBackup() {
+  return createResearchLabBackupAtRoot(REPOSITORY_ROOT);
+}
+
+/** @param {unknown} backup */
+export async function restoreResearchLabBackup(backup) {
+  const operation = saveQueue.then(() => restoreResearchLabBackupAtRoot(REPOSITORY_ROOT, backup));
+  saveQueue = operation.then(() => undefined, () => undefined);
+  return operation;
 }
 
 /** @param {string} repoRoot @param {string} runId */
@@ -268,4 +381,10 @@ export async function readResearchRuns() {
   return readResearchRunsAtRoot(REPOSITORY_ROOT);
 }
 
-export const RESEARCH_LAB_STORE_LIMITS = Object.freeze({ maxRuns: MAX_RUNS, maxRunBytes: MAX_RUN_BYTES, maxStoreBytes: MAX_STORE_BYTES });
+export const RESEARCH_LAB_STORE_LIMITS = Object.freeze({
+  maxRuns: MAX_RUNS,
+  maxRunBytes: MAX_RUN_BYTES,
+  maxStoreBytes: MAX_STORE_BYTES,
+  backupSchemaVersion: BACKUP_SCHEMA,
+  maxBackupRequestBytes: MAX_BACKUP_REQUEST_BYTES,
+});

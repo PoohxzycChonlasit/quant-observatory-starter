@@ -39,6 +39,7 @@ Status: QO-AC001 Mission 3 contract. This is an Observatory-local hypothetical s
 - Persistence is isolated to `.qo-runtime/research-lab/runs/` under the Observatory repository. The store is capped at 20 records, 2 MiB per record, and 20 MiB total; it does not delete older runs automatically. Writes use a unique temporary file, fsync, and rename. Reads use bounded, fatal-UTF-8 decoding, strict JSON/schema/digest checks and file identity checks.
 - The local file store is controlled by the same machine account. Fixed paths, symlink checks and metadata checks reduce risk but do not eliminate a concurrent Windows parent-directory replacement race or provide protection against a privileged/local owner who can rewrite both data and hashes.
 - A computed run whose persistence fails is reported as `computed_not_saved`; it is not represented as retained evidence.
+- M6 adds `qo.research-lab-backup.v1`; the strict bundle validates all stored run manifests and limits before an append-only restore. Conflicts are rejected and there is no automatic deletion. See `docs/contracts/RESEARCH_LAB_BACKUP_V1.md`.
 
 ## Verification coverage and limits
 

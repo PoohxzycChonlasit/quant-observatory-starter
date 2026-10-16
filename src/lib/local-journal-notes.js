@@ -84,6 +84,29 @@ export function removeLocalJournalNote(current, id) {
   return validateLocalJournalNotes({ ...store, notes: store.notes.filter((note) => note.id !== id) });
 }
 
+/** Merge a validated backup without replacing existing notes or accepting divergent duplicate IDs. */
+/** @param {unknown} current @param {unknown} imported */
+export function mergeLocalJournalNotes(current, imported) {
+  const currentStore = validateLocalJournalNotes(current);
+  const importedStore = validateLocalJournalNotes(imported);
+  const existingById = new Map(currentStore.notes.map((note) => [note.id, note]));
+  const additions = [];
+  for (const note of importedStore.notes) {
+    const existing = existingById.get(note.id);
+    if (existing) {
+      if (existing.title !== note.title || existing.body !== note.body) {
+        throw new LocalJournalNotesError("LOCAL_NOTES_IMPORT_CONFLICT");
+      }
+      continue;
+    }
+    additions.push(note);
+  }
+  return validateLocalJournalNotes({
+    ...currentStore,
+    notes: [...additions, ...currentStore.notes],
+  });
+}
+
 /** @param {{ getItem?: (key: string) => string | null }} storage @returns {{ status: "ready", store: ReturnType<typeof createEmptyLocalJournalNotes> } | { status: "error", reason: string }} */
 export function readLocalJournalNotes(storage) {
   try {

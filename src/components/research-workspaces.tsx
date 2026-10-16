@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import {
   createAnalyticsWorkspace,
   createJournalWorkspace,
@@ -14,6 +14,7 @@ import {
   LOCAL_JOURNAL_NOTES,
   appendLocalJournalNote,
   createEmptyLocalJournalNotes,
+  mergeLocalJournalNotes,
   readLocalJournalNotes,
   removeLocalJournalNote,
   saveLocalJournalNotes,
@@ -172,6 +173,8 @@ function JournalWorkspace({ projects, projectFilter, searchQuery }: {
   const [noteBody, setNoteBody] = useState("");
   const [noteMessage, setNoteMessage] = useState("");
 
+  const maxNoteBackupFileBytes = LOCAL_JOURNAL_NOTES.maxStoreBytes * 2;
+
   useEffect(() => {
     const timer = window.setTimeout(() => {
       setNotesState(readLocalJournalNotes({ getItem: (key) => window.localStorage.getItem(key) }));
@@ -262,6 +265,34 @@ function JournalWorkspace({ projects, projectFilter, searchQuery }: {
     }
   }
 
+  async function importNotes(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || notesState.status !== "ready") return;
+    if (file.size > maxNoteBackupFileBytes) {
+      setNoteMessage("Backup file exceeds the 512 KiB import limit; no data was submitted.");
+      return;
+    }
+    try {
+      const text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
+      let value: unknown;
+      try {
+        value = JSON.parse(text);
+      } catch {
+        throw new Error("LOCAL_NOTES_INVALID");
+      }
+      const merged = mergeLocalJournalNotes(notesState.store, value);
+      const added = merged.notes.length - notesState.store.notes.length;
+      if (added === 0) {
+        setNoteMessage("Backup already matches the notes in this browser; no write was needed.");
+        return;
+      }
+      if (persistNotes(merged)) setNoteMessage(`Restored ${added} user-authored note(s) into this browser. Existing notes were retained.`);
+    } catch (error) {
+      setNoteMessage(`Restore failed · ${error instanceof Error ? error.message : "LOCAL_NOTES_INVALID"}. No write was attempted.`);
+    }
+  }
+
   const journal = validateJournalWorkspace(createJournalWorkspace(projects.map((project) => ({
     project_id: project.id,
     status: project.monitorStatus,
@@ -298,7 +329,7 @@ function JournalWorkspace({ projects, projectFilter, searchQuery }: {
               <form className="journal-note-form" onSubmit={addNote}>
                 <label><span>NOTE TITLE</span><input value={noteTitle} onChange={(event) => setNoteTitle(event.target.value)} maxLength={120} required aria-label="Local note title" /></label>
                 <label><span>RESEARCH NOTE</span><textarea value={noteBody} onChange={(event) => setNoteBody(event.target.value)} maxLength={5000} required aria-label="Local research note" rows={4} /></label>
-                <div className="journal-note-actions"><button type="submit" className="text-button" disabled={notesState.store.notes.length >= 50}>Save local note</button><button type="button" className="text-button" onClick={exportNotes} disabled={notesState.store.notes.length === 0}>Export notes JSON</button><button type="button" className="text-button" onClick={reloadSavedNotes}>Reload saved notes</button><span>{notesState.store.notes.length} / 50 NOTES · BROWSER LOCAL</span></div>
+                <div className="journal-note-actions"><button type="submit" className="text-button" disabled={notesState.store.notes.length >= 50}>Save local note</button><button type="button" className="text-button" onClick={exportNotes} disabled={notesState.store.notes.length === 0}>Export notes JSON</button><label className="text-button journal-note-import">Restore notes JSON<input type="file" accept="application/json,.json" onChange={(event) => void importNotes(event)} /></label><button type="button" className="text-button" onClick={reloadSavedNotes}>Reload saved notes</button><span>{notesState.store.notes.length} / 50 NOTES · BROWSER LOCAL</span></div>
               </form>
               {noteMessage && <p className="journal-note-state" role="status" aria-live="polite">{noteMessage}</p>}
               <div className="journal-note-list" aria-label="Saved user-authored local notes">

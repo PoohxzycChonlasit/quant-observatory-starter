@@ -15,7 +15,7 @@ npm install
 npm run dev
 ```
 
-Open `http://127.0.0.1:3000`. Stop it with **Ctrl+C** in the same PowerShell window. If port 3000 is occupied, use `npm run dev -- --port 3101` and open `http://127.0.0.1:3101`.
+Open `http://127.0.0.1:3003`. Stop it with **Ctrl+C** in the same PowerShell window. If port 3003 is occupied, use `npm run dev -- --port 3101` and open `http://127.0.0.1:3101`.
 
 ## Production build and server
 
@@ -24,7 +24,13 @@ npm run build
 npm run start
 ```
 
-Open `http://127.0.0.1:3000`; stop the server with **Ctrl+C**. The production server was also started and shut down for this acceptance run on `127.0.0.1:3107`.
+Open `http://127.0.0.1:3003`; stop the server with **Ctrl+C**. The production server was also started and shut down for this acceptance run on `127.0.0.1:3107`.
+
+## One-command foreground launch
+
+Use `npm run qo:serve` to build and start the isolated production output on `127.0.0.1:3003`. It checks the selected port before building and prints `READY` only after the local build-identity endpoint verifies the served build. Keep that PowerShell window open and press **Ctrl+C** in it to stop. The optional owner shortcut can be created with `scripts\Create-Quant-Observatory-Shortcut.ps1`; it opens the same foreground launcher in a visible PowerShell window and does not request administrator access.
+
+For a read-only lock and port snapshot, run `npm run qo:status -- --port 3003`. `npm run qo:recover-lock` removes only a new-schema lock when its recorded PID is absent and its recorded port is free; it never terminates a process. Legacy or malformed locks need manual process and listener inspection. A PID-presence result alone does not verify process identity.
 
 ## Safety and expected data state
 

@@ -4,6 +4,7 @@ import {
   LOCAL_JOURNAL_NOTES,
   appendLocalJournalNote,
   createEmptyLocalJournalNotes,
+  mergeLocalJournalNotes,
   readLocalJournalNotes,
   removeLocalJournalNote,
   saveLocalJournalNotes,
@@ -61,6 +62,19 @@ test("notes enforce exact keys, safe limits, unique IDs, and explicit removal", 
   assert.throws(() => appendLocalJournalNote(store, "Too long", "x".repeat(LOCAL_JOURNAL_NOTES.maxBodyChars + 1), "two"));
   assert.deepEqual(removeLocalJournalNote(store, "one").notes, []);
   assert.throws(() => removeLocalJournalNote(store, "missing"));
+});
+
+test("local note restore merges without replacing current notes and rejects divergent IDs", () => {
+  const current = appendLocalJournalNote(createEmptyLocalJournalNotes(), "Current", "Keep this note.", "same");
+  const backup = appendLocalJournalNote(createEmptyLocalJournalNotes(), "Recovered", "Restore this note.", "restored");
+  const merged = mergeLocalJournalNotes(current, backup);
+  assert.deepEqual(merged.notes.map((note) => note.id), ["restored", "same"]);
+  assert.deepEqual(mergeLocalJournalNotes(merged, backup), merged);
+  assert.throws(
+    () => mergeLocalJournalNotes(current, appendLocalJournalNote(createEmptyLocalJournalNotes(), "Different", "Conflict.", "same")),
+    (error) => error.code === "LOCAL_NOTES_IMPORT_CONFLICT",
+  );
+  assert.throws(() => mergeLocalJournalNotes(current, { ...backup, unexpected: true }), (error) => error.code === "LOCAL_NOTES_INVALID");
 });
 
 test("note store bounds both note count and UTF-8 storage size", () => {

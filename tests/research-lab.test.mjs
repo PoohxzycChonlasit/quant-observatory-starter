@@ -19,10 +19,13 @@ import {
 } from "../src/lib/research-lab-model.js";
 import { isAuthorizedResearchLabOrigin, readBoundedResearchLabJson, ResearchLabHttpError } from "../src/lib/research-lab-http.js";
 import {
+  createResearchLabBackupAtRoot,
   readResearchRunAtRoot,
   readResearchRunsAtRoot,
   ResearchLabStoreError,
+  restoreResearchLabBackupAtRoot,
   saveResearchRunAtRoot,
+  validateResearchLabBackup,
 } from "../src/lib/research-lab-store.js";
 
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -275,6 +278,49 @@ test("empty and malformed local run stores remain distinct", async (t) => {
   await mkdir(directory, { recursive: true });
   await writeFile(join(directory, `${"a".repeat(64)}.json`), "{broken");
   await assert.rejects(readResearchRunsAtRoot(root), (error) => error instanceof ResearchLabStoreError && error.code === "RESEARCH_LAB_RUN_JSON_INVALID");
+});
+
+test("Research Lab backup validates the whole bundle before a bounded idempotent restore", async (t) => {
+  if (!fixedRun) return t.fail("Pinned source run is required for backup tests.");
+  const root = await mkdtemp(join(tmpdir(), "qo-research-lab-backup-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  const emptyBackup = await createResearchLabBackupAtRoot(root);
+  assert.deepEqual(emptyBackup, { schema_version: "qo.research-lab-backup.v1", runs: [] });
+
+  const invalidRun = structuredClone(fixedRun);
+  invalidRun.metrics.unreviewed_field = 1;
+  const invalidBundle = { schema_version: "qo.research-lab-backup.v1", runs: [fixedRun, invalidRun] };
+  assert.throws(() => validateResearchLabBackup(invalidBundle), (error) => error.code === "RESEARCH_LAB_BACKUP_INVALID");
+  await assert.rejects(restoreResearchLabBackupAtRoot(root, invalidBundle), (error) => error.code === "RESEARCH_LAB_BACKUP_INVALID");
+  assert.deepEqual(await readResearchRunsAtRoot(root), { status: "empty", runs: [], total_bytes: 0 });
+
+  const backup = { schema_version: "qo.research-lab-backup.v1", runs: [fixedRun] };
+  const restored = await restoreResearchLabBackupAtRoot(root, backup);
+  assert.deepEqual(restored.restored_run_ids, [fixedRun.run_id]);
+  assert.deepEqual(restored.already_present_run_ids, []);
+  const repeated = await restoreResearchLabBackupAtRoot(root, backup);
+  assert.deepEqual(repeated.restored_run_ids, []);
+  assert.deepEqual(repeated.already_present_run_ids, [fixedRun.run_id]);
+  assert.deepEqual(await createResearchLabBackupAtRoot(root), backup);
+
+  assert.throws(() => validateResearchLabBackup({ ...backup, unexpected: true }), (error) => error.code === "RESEARCH_LAB_BACKUP_INVALID");
+  assert.throws(() => validateResearchLabBackup({ schema_version: "qo.research-lab-backup.v1", runs: [fixedRun, fixedRun] }), (error) => error.code === "RESEARCH_LAB_BACKUP_INVALID");
+});
+
+test("Research Lab restore rejects a divergent existing ID without overwriting its bytes", async (t) => {
+  if (!fixedRun) return t.fail("Pinned source run is required for backup tests.");
+  const root = await mkdtemp(join(tmpdir(), "qo-research-lab-restore-conflict-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  const directory = join(root, ".qo-runtime", "research-lab", "runs");
+  await mkdir(directory, { recursive: true });
+  const path = join(directory, `${fixedRun.run_id}.json`);
+  const existingBytes = Buffer.from(JSON.stringify(fixedRun, null, 2));
+  await writeFile(path, existingBytes);
+  await assert.rejects(
+    restoreResearchLabBackupAtRoot(root, { schema_version: "qo.research-lab-backup.v1", runs: [fixedRun] }),
+    (error) => error instanceof ResearchLabStoreError && error.code === "RESEARCH_LAB_BACKUP_ID_CONFLICT",
+  );
+  assert.deepEqual(await readFile(path), existingBytes);
 });
 
 test("oversized saved run files are rejected before parsing", async (t) => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "react";
 
 type FormState = {
   fast_period: number;
@@ -170,6 +170,8 @@ type IndexData = {
 
 type ReadState = { status: "loading" } | { status: "ready"; index: IndexData } | { status: "error"; message: string };
 
+const MAX_BACKUP_FILE_BYTES = 20 * 1024 * 1024 + 64 * 1024;
+
 const DEFAULT_FORM: FormState = {
   fast_period: 10,
   slow_period: 30,
@@ -328,6 +330,7 @@ export default function ResearchLabWorkspace() {
   const [selectedRun, setSelectedRun] = useState<ResearchRun | null>(null);
   const [selectedRead, setSelectedRead] = useState(false);
   const [message, setMessage] = useState("");
+  const [backupBusy, setBackupBusy] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -408,6 +411,68 @@ export default function ResearchLabWorkspace() {
     }
   }
 
+  async function exportSavedRuns() {
+    setBackupBusy(true);
+    setMessage("");
+    try {
+      const response = await fetch("/api/research-lab/backup", { cache: "no-store" });
+      const value: unknown = await response.json();
+      if (!response.ok || !isRecord(value) || value.schema_version !== "qo.research-lab-backup.v1" || !Array.isArray(value.runs)) {
+        throw new Error(readErrorCode(value, "RESEARCH_LAB_BACKUP_EXPORT_FAILED"));
+      }
+      const blob = new Blob([`${JSON.stringify(value)}\n`], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "quant-observatory-research-lab-backup.json";
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 0);
+      setMessage(`Exported ${value.runs.length} validated hypothetical run manifest(s). The market dataset is not included.`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "RESEARCH_LAB_BACKUP_EXPORT_FAILED");
+    } finally {
+      setBackupBusy(false);
+    }
+  }
+
+  async function restoreSavedRuns(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (file.size > MAX_BACKUP_FILE_BYTES) {
+      setMessage("Backup file exceeds the 21 MiB import limit; no data was submitted.");
+      return;
+    }
+    setBackupBusy(true);
+    setMessage("");
+    try {
+      const text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
+      let value: unknown;
+      try {
+        value = JSON.parse(text);
+      } catch {
+        throw new Error("RESEARCH_LAB_BACKUP_REQUEST_JSON_INVALID");
+      }
+      const response = await fetch("/api/research-lab/backup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(value),
+      });
+      const result: unknown = await response.json();
+      if (!response.ok || !isRecord(result) || result.status !== "available" || !isRecord(result.restore)) {
+        throw new Error(readErrorCode(result, "RESEARCH_LAB_BACKUP_RESTORE_FAILED"));
+      }
+      const restored = Array.isArray(result.restore.restored_run_ids) ? result.restore.restored_run_ids.length : 0;
+      const present = Array.isArray(result.restore.already_present_run_ids) ? result.restore.already_present_run_ids.length : 0;
+      setMessage(`Restored ${restored} run(s); ${present} identical run(s) were already present. Conflicts are rejected without overwrite.`);
+      setReloadKey((current) => current + 1);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "RESEARCH_LAB_BACKUP_RESTORE_FAILED");
+    } finally {
+      setBackupBusy(false);
+    }
+  }
+
   const source = index?.source;
   const runs = index?.store.runs ?? [];
   const sourceTone = source?.status === "AVAILABLE" ? "available" : source?.status === "ERROR" ? "error" : "unknown";
@@ -480,6 +545,11 @@ export default function ResearchLabWorkspace() {
           </tbody></table>
         </div> : null}
         {index?.store.total_bytes !== null && index?.store.total_bytes !== undefined ? <p className="research-lab-storage-note">{(index.store.total_bytes / 1024).toFixed(1)} KiB used · bounded at {index.store_limits.maxStoreBytes / (1024 * 1024)} MiB and {index.store_limits.maxRuns} runs · no automatic deletion.</p> : null}
+        <div className="research-lab-form-footer">
+          <span>Backup contains validated run manifests and provenance; candle files remain in the fixed catalog.</span>
+          <button type="button" className="text-button" onClick={() => void exportSavedRuns()} disabled={backupBusy || index?.store.status === "error"}>{backupBusy ? "BACKUP BUSY…" : "Export runs JSON"}</button>
+          <label className="text-button">Restore runs JSON<input type="file" accept="application/json,.json" onChange={(event) => void restoreSavedRuns(event)} disabled={backupBusy} /></label>
+        </div>
       </section>
     </section>
   );

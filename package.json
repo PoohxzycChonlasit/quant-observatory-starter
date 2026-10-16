@@ -11,6 +11,8 @@
     "build": "node scripts/qo-local.mjs build",
     "start": "node scripts/qo-local.mjs start",
     "qo:serve": "node scripts/qo-local.mjs serve",
+    "qo:status": "node scripts/qo-local.mjs status",
+    "qo:recover-lock": "node scripts/qo-local.mjs recover-lock",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/*.test.mjs"

@@ -20,6 +20,8 @@ The source journal stays `record_state: EMPTY` with `rows: []` until an eligible
 - Browser storage read/write failures and malformed saved content remain explicit errors. Invalid bytes are not overwritten by a save attempt.
 - A failure after `setItem` is attempted is `LOCAL_NOTE_WRITE_UNVERIFIED`; reload before deciding whether to retry. The read-then-write conflict check is not an atomic compare-and-swap, so near-simultaneous writes in separate tabs can still race.
 - Export is a JSON copy of the validated schema. Export time is intentionally omitted; no source or event time is invented.
+- Restore accepts the same exact schema and merges into the current browser store. Existing notes remain; repeated identical IDs are idempotent, while a duplicate ID with different content is rejected. The complete import and merged store are validated against the 50-note / 256 KiB limits before the compare-before-write persistence step.
+- Imported bytes are not authenticated. Malformed current localStorage is preserved and is not overwritten by import. Import uses the same non-atomic browser storage path and retains the documented cross-tab race limitation.
 
 ## Security and limitations
 
