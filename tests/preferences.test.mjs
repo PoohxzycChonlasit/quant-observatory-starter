@@ -2,12 +2,34 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   createPreferenceStore,
+  DEFAULT_DISPLAY_PREFERENCES,
+  parseDisplayPreferences,
   LOCKED_PALETTES,
   normalizePalette,
   parsePaletteMapPreference,
   parsePalettePreference,
   resolveTheme,
 } from "../src/lib/preferences.js";
+import { formatDisplayTimestamp } from "../src/lib/time-display.js";
+
+test("display preferences validate density and timezone and recover malformed values", () => {
+  assert.deepEqual(parseDisplayPreferences(null), DEFAULT_DISPLAY_PREFERENCES);
+  assert.deepEqual(parseDisplayPreferences("{bad json"), DEFAULT_DISPLAY_PREFERENCES);
+  assert.deepEqual(parseDisplayPreferences(JSON.stringify({ density: "compact", timeZone: "Asia/Bangkok", extra: true })), {
+    density: "compact",
+    timeZone: "Asia/Bangkok",
+  });
+  assert.deepEqual(parseDisplayPreferences(JSON.stringify({ density: "wide", timeZone: "../../local" })), DEFAULT_DISPLAY_PREFERENCES);
+});
+
+test("timestamp display converts observation labels while source values remain UTC strings", () => {
+  const sourceTime = "2026-10-16T04:00:00.000Z";
+  assert.equal(formatDisplayTimestamp(sourceTime, "UTC"), "2026-10-16 04:00:00 · UTC");
+  assert.equal(formatDisplayTimestamp(sourceTime, "Asia/Bangkok"), "2026-10-16 11:00:00 · Asia/Bangkok");
+  assert.equal(formatDisplayTimestamp(null, "UTC"), "UNKNOWN");
+  assert.equal(formatDisplayTimestamp(sourceTime, "Not/AZone"), "2026-10-16 04:00:00 · UTC");
+  assert.equal(sourceTime, "2026-10-16T04:00:00.000Z");
+});
 
 test("theme preference defaults safely to warm light and accepts dark", () => {
   assert.equal(resolveTheme(null), "light");

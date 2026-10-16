@@ -1,13 +1,13 @@
 import { isCanonicalMonitorUtc } from "./global-monitor-contract.js";
 
-export const MISSION_CENTER_SCHEMA = "qo.mission-center.v1";
+export const MISSION_CENTER_SCHEMA = "qo.mission-center.v2";
 export const TRACKED_MISSION_IDS = Object.freeze([
-  "QO-M000", "QO-M010", "QO-M020", "QO-M030", "QO-M040", "QO-M050", "QO-M060", "QO-M070",
+  "QO-M000", "QO-M010", "QO-M020", "QO-M030", "QO-M040", "QO-M050", "QO-M060", "QO-M070", "QO-FW001",
 ]);
 
-const MISSION_STATES = new Set(["PLANNED", "READY", "RUNNING", "VERIFYING", "PASS", "PARTIAL", "BLOCKED", "FAIL", "CANCELLED", "UNKNOWN"]);
-const STATE_SOURCES = new Set(["MISSIONCTL_RUNTIME", "MISSION_DECLARED_DEFAULT"]);
-const AUTHORIZATION_STATES = new Set(["RECORDED", "NOT_RECORDED", "UNKNOWN"]);
+const MISSION_STATES = new Set(["PLANNED", "READY", "RUNNING", "VERIFYING", "PASS", "PARTIAL", "BLOCKED", "FAIL", "CANCELLED", "NOT_RUN", "UNKNOWN"]);
+const STATE_SOURCES = new Set(["MISSIONCTL_RUNTIME", "MISSION_DECLARED_DEFAULT", "MISSION_REPORT_DECLARATION"]);
+const AUTHORIZATION_STATES = new Set(["RECORDED", "NOT_RECORDED", "UNKNOWN", "INSTRUCTION_ATTACHED"]);
 const SNAPSHOT_KEYS = ["schema_version", "checked_at_utc", "campaign", "runtime_state", "missions", "next_mission"];
 const CAMPAIGN_KEYS = ["campaign_id", "declared_status", "owner_authorized", "mission_ids", "max_heavy_concurrency", "metadata_sha256"];
 const RUNTIME_KEYS = ["availability", "history_campaign_id", "paused", "source_sha256", "reason_code"];
@@ -38,7 +38,7 @@ const NEXT_KEYS = ["mission_id", "readiness", "authorization_status", "reason_co
  * @property {string} report_id
  */
 /** @typedef {Object} MissionCenterSnapshot
- * @property {"qo.mission-center.v1"} schema_version
+ * @property {"qo.mission-center.v2"} schema_version
  * @property {string} checked_at_utc
  * @property {{ campaign_id: string, declared_status: string, owner_authorized: false, mission_ids: string[], max_heavy_concurrency: number, metadata_sha256: string }} campaign
  * @property {{ availability: string, history_campaign_id: string | null, paused: boolean | null, source_sha256: string | null, reason_code: string | null }} runtime_state
@@ -95,7 +95,9 @@ export function validateMissionCenterSnapshot(value) {
     && campaign.mission_ids?.length === 1 && campaign.mission_ids[0] === "QO-M060";
   const coreAcceptanceCampaign = campaign.campaign_id === "QO-CORE-ACCEPTANCE-001"
     && campaign.mission_ids?.length === 1 && campaign.mission_ids[0] === "QO-M070";
-  if ((!replayCampaign && !coreAcceptanceCampaign)
+  const fullWebCampaign = campaign.campaign_id === "QO-FULL-WEB-COMPLETION-001"
+    && campaign.mission_ids?.length === 1 && campaign.mission_ids[0] === "QO-FW001";
+  if ((!replayCampaign && !coreAcceptanceCampaign && !fullWebCampaign)
     || campaign.declared_status !== "PLANNED"
     || campaign.owner_authorized !== false
     || !Array.isArray(campaign.mission_ids)
@@ -128,9 +130,9 @@ export function validateMissionCenterSnapshot(value) {
       || !mission.dependencies.every((dependency) => TRACKED_MISSION_IDS.includes(dependency) || dependency === "QO-M040")
       || !MISSION_STATES.has(mission.state)
       || !STATE_SOURCES.has(mission.state_source)
-      || (mission.campaign_id !== null && !["QO-FOUNDATION-001", "QO-DIAGNOSTICS-001", "QO-REPLAY-RESEARCH-001", "QO-CORE-ACCEPTANCE-001"].includes(mission.campaign_id))
+      || (mission.campaign_id !== null && !["QO-FOUNDATION-001", "QO-DIAGNOSTICS-001", "QO-REPLAY-RESEARCH-001", "QO-CORE-ACCEPTANCE-001", "QO-FULL-WEB-COMPLETION-001"].includes(mission.campaign_id))
       || !AUTHORIZATION_STATES.has(mission.authorization_status)
-      || (mission.authorization_campaign_id !== null && !["QO-FOUNDATION-001", "QO-DIAGNOSTICS-001", "QO-REPLAY-RESEARCH-001", "QO-CORE-ACCEPTANCE-001"].includes(mission.authorization_campaign_id))
+      || (mission.authorization_campaign_id !== null && !["QO-FOUNDATION-001", "QO-DIAGNOSTICS-001", "QO-REPLAY-RESEARCH-001", "QO-CORE-ACCEPTANCE-001", "QO-FULL-WEB-COMPLETION-001"].includes(mission.authorization_campaign_id))
       || !isOptionalUtc(mission.authorization_recorded_at_utc)
       || !isOptionalUtc(mission.started_at_utc)
       || !isOptionalUtc(mission.completed_at_utc)
@@ -143,10 +145,28 @@ export function validateMissionCenterSnapshot(value) {
     }
     if (mission.authorization_status !== "RECORDED"
       && (mission.authorization_campaign_id !== null || mission.authorization_recorded_at_utc !== null)) {
-      throw new MissionCenterContractError("MISSION_AUTHORIZATION_INVALID");
+      if (mission.authorization_status !== "INSTRUCTION_ATTACHED"
+        || mission.mission_id !== "QO-FW001"
+        || mission.authorization_campaign_id !== "QO-FULL-WEB-COMPLETION-001"
+        || mission.authorization_recorded_at_utc !== null) {
+        throw new MissionCenterContractError("MISSION_AUTHORIZATION_INVALID");
+      }
     }
     if (mission.state_source === "MISSION_DECLARED_DEFAULT" && mission.state !== "PLANNED") {
       throw new MissionCenterContractError("MISSION_STATE_SOURCE_INVALID");
+    }
+    if (mission.mission_id === "QO-FW001"
+      && (mission.state_source !== "MISSION_REPORT_DECLARATION"
+        || mission.campaign_id !== "QO-FULL-WEB-COMPLETION-001"
+        || mission.authorization_status !== "INSTRUCTION_ATTACHED"
+        || mission.authorization_campaign_id !== "QO-FULL-WEB-COMPLETION-001"
+        || mission.authorization_recorded_at_utc !== null
+        || mission.started_at_utc !== null || mission.completed_at_utc !== null || mission.last_checkpoint_at_utc !== null
+        || mission.last_checkpoint_note !== null || mission.checkpoint_sha256 !== null)) {
+      throw new MissionCenterContractError("MISSION_REPORT_DECLARATION_INVALID");
+    }
+    if (mission.state_source === "MISSION_REPORT_DECLARATION" && mission.mission_id !== "QO-FW001") {
+      throw new MissionCenterContractError("MISSION_REPORT_DECLARATION_INVALID");
     }
   }
 
@@ -160,8 +180,13 @@ export function validateMissionCenterSnapshot(value) {
     && value.next_mission.readiness === "IN_SCOPE"
     && value.next_mission.authorization_status === "RECORDED"
     && value.next_mission.reason_code === "OWNER_RECEIPT_RECORDED";
+  const instructionScope = campaign.campaign_id === "QO-FULL-WEB-COMPLETION-001"
+    && value.next_mission.mission_id === "QO-FW001"
+    && value.next_mission.readiness === "IN_SCOPE"
+    && value.next_mission.authorization_status === "INSTRUCTION_ATTACHED"
+    && value.next_mission.reason_code === "OWNER_INSTRUCTION_REFERENCE_RECORDED";
   const authorizedMission = value.missions.find((mission) => mission.mission_id === "QO-M070");
-  if ((!outOfScope && !inScope)
+  if ((!outOfScope && !inScope && !instructionScope)
     || (inScope && (authorizedMission?.authorization_status !== "RECORDED"
       || authorizedMission.authorization_campaign_id !== "QO-CORE-ACCEPTANCE-001"))) {
     throw new MissionCenterContractError("NEXT_MISSION_INVALID");

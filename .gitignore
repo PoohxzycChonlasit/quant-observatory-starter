@@ -1,6 +1,8 @@
 # Node / Next.js (future)
 node_modules/
 .next/
+.next-qo-dev/
+.next-qo-full-web/
 .next-ux001/
 out/
 dist/
@@ -17,6 +19,7 @@ __pycache__/
 .pytest_cache/
 *.pyc
 .harness_runtime/
+.qo-runtime/
 *.log
 *.key
 *.pem

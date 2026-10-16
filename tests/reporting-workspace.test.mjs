@@ -117,6 +117,9 @@ test("changed report bytes produce a new digest and updated declared status", as
   const after = await readReportingIndexAtRoot(root, checkedAt);
   assert.notEqual(after.reports[3].source_sha256, before.reports[3].source_sha256);
   assert.equal(after.reports[3].declared_status, "PARTIAL");
+  const bytesBoundToNewDigest = await readAllowlistedReportDownloadAtRoot(root, "QO-M030");
+  assert.equal(bytesBoundToNewDigest.metadata.source_sha256, after.reports[3].source_sha256);
+  assert.notEqual(bytesBoundToNewDigest.metadata.source_sha256, before.reports[3].source_sha256);
 });
 
 test("report contract rejects caller-selected paths, reordered records, and impossible observation times", async (t) => {

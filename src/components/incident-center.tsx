@@ -4,6 +4,7 @@ import { useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { MissionCenterReadState } from "@/components/mission-center";
 import type { ReportIndexReadState } from "@/components/research-workspaces";
 import { validateGlobalMonitorResponse } from "@/lib/global-monitor-contract.js";
+import { formatDisplayTimestamp } from "@/lib/time-display.js";
 import { createDiagnosticReportMarkdown, deriveAlerts, deriveIncidents, explainIncident } from "@/lib/diagnostics-model.js";
 import {
   ACK_STORAGE_UNAVAILABLE,
@@ -37,8 +38,8 @@ function StatusTag({ status, children }: { status: string; children?: ReactNode 
   return <span className={`status-label status-${tone}`}>{children ?? status}</span>;
 }
 
-function displayTime(value: string | null) {
-  return value ? value.replace("T", " ").replace(/\.\d{3}Z$/, "Z") : "UNKNOWN";
+function displayTime(value: string | null, timeZone: string) {
+  return formatDisplayTimestamp(value, timeZone);
 }
 
 function availableReport(reports: ReportIndexReadState, reportId: string | null) {
@@ -52,6 +53,7 @@ export default function IncidentCenter({
   missions,
   projectFilter,
   searchQuery,
+  displayTimeZone,
   onRetryMonitor,
   onRetryReports,
   onRetryMissions,
@@ -61,6 +63,7 @@ export default function IncidentCenter({
   missions: MissionCenterReadState;
   projectFilter: ProjectFilter;
   searchQuery: string;
+  displayTimeZone: string;
   onRetryMonitor: () => void;
   onRetryReports: () => void;
   onRetryMissions: () => void;
@@ -69,6 +72,7 @@ export default function IncidentCenter({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [severityFilter, setSeverityFilter] = useState("all");
   const [ackFilter, setAckFilter] = useState("all");
+  const [sourceFilter, setSourceFilter] = useState("all");
   const acknowledgementSnapshot = useSyncExternalStore(
     subscribeAcknowledgementChanges,
     getAcknowledgementSnapshot,
@@ -87,8 +91,12 @@ export default function IncidentCenter({
     const matchesProject = projectFilter === "all" || record.project_id === null || record.project_id === projectFilter;
     const matchesSeverity = severityFilter === "all" || record.severity === severityFilter;
     const matchesAck = ackFilter === "all" || (ackFilter === "acknowledged" ? Boolean(acknowledgedAt) : !acknowledgedAt);
+    const sourceGroup = record.source.startsWith("Global Monitor") ? "global-monitor"
+      : record.source.includes("report") ? "reports"
+        : record.source.includes("mission") ? "missions" : "other";
+    const matchesSource = sourceFilter === "all" || sourceGroup === sourceFilter;
     const text = [record.id, record.reason_code, record.source, record.project_id, record.report_id].filter(Boolean).join(" ").toLocaleLowerCase();
-    return matchesProject && matchesSeverity && matchesAck && (!query || text.includes(query));
+    return matchesProject && matchesSeverity && matchesAck && matchesSource && (!query || text.includes(query));
   }
   const visibleIncidents = incidents.filter((incident) => matchesFilters(incident, acknowledgements[incident.id] ?? null));
   const visibleAlerts = alerts.filter((alert) => matchesFilters(alert, alert.acknowledged_at_utc));
@@ -141,9 +149,9 @@ export default function IncidentCenter({
   return (
     <section className="incident-center" aria-label="Incident and alert center">
       <div className="incident-source-strip" role="status" aria-live="polite">
-        <div><span>GLOBAL MONITOR</span><StatusTag status={monitor.status === "ready" ? "AVAILABLE" : monitor.status === "error" ? "ERROR" : "UNKNOWN"}>{monitor.status === "ready" ? "OBSERVED" : monitor.status === "error" ? "REQUEST ERROR" : "CHECKING"}</StatusTag>{monitor.status === "ready" && <time>{displayTime(monitor.response.checked_at_utc)}</time>}{monitor.status === "error" && <time>{displayTime(monitor.observedAtUtc)} · APP OBSERVATION</time>}</div>
-        <div><span>REPORT INDEX</span><StatusTag status={reports.status === "ready" ? "AVAILABLE" : reports.status === "error" ? "ERROR" : "UNKNOWN"}>{reports.status === "ready" ? "OBSERVED" : reports.status === "error" ? "READ ERROR" : "CHECKING"}</StatusTag>{reports.status === "ready" && <time>{displayTime(reports.index.checked_at_utc)}</time>}{reports.status === "error" && <time>{displayTime(reports.observedAtUtc ?? null)} · APP OBSERVATION</time>}</div>
-        <div><span>MISSION METADATA</span><StatusTag status={missions.status === "ready" ? "AVAILABLE" : missions.status === "error" ? "ERROR" : "UNKNOWN"}>{missions.status === "ready" ? "OBSERVED" : missions.status === "error" ? "READ ERROR" : "CHECKING"}</StatusTag>{missions.status === "ready" && <time>{displayTime(missions.snapshot.checked_at_utc)}</time>}{missions.status === "error" && <time>{displayTime(missions.observedAtUtc)} · APP OBSERVATION</time>}</div>
+        <div><span>GLOBAL MONITOR</span><StatusTag status={monitor.status === "ready" ? "AVAILABLE" : monitor.status === "error" ? "ERROR" : "UNKNOWN"}>{monitor.status === "ready" ? "OBSERVED" : monitor.status === "error" ? "REQUEST ERROR" : "CHECKING"}</StatusTag>{monitor.status === "ready" && <time>{displayTime(monitor.response.checked_at_utc, displayTimeZone)}</time>}{monitor.status === "error" && <time>{displayTime(monitor.observedAtUtc, displayTimeZone)} · APP OBSERVATION</time>}</div>
+        <div><span>REPORT INDEX</span><StatusTag status={reports.status === "ready" ? "AVAILABLE" : reports.status === "error" ? "ERROR" : "UNKNOWN"}>{reports.status === "ready" ? "OBSERVED" : reports.status === "error" ? "READ ERROR" : "CHECKING"}</StatusTag>{reports.status === "ready" && <time>{displayTime(reports.index.checked_at_utc, displayTimeZone)}</time>}{reports.status === "error" && <time>{displayTime(reports.observedAtUtc ?? null, displayTimeZone)} · APP OBSERVATION</time>}</div>
+        <div><span>MISSION METADATA</span><StatusTag status={missions.status === "ready" ? "AVAILABLE" : missions.status === "error" ? "ERROR" : "UNKNOWN"}>{missions.status === "ready" ? "OBSERVED" : missions.status === "error" ? "READ ERROR" : "CHECKING"}</StatusTag>{missions.status === "ready" && <time>{displayTime(missions.snapshot.checked_at_utc, displayTimeZone)}</time>}{missions.status === "error" && <time>{displayTime(missions.observedAtUtc, displayTimeZone)} · APP OBSERVATION</time>}</div>
       </div>
 
       <div className="incident-toolbar">
@@ -153,6 +161,7 @@ export default function IncidentCenter({
         </div>
         <div className="incident-filter-row">
           <label><span>SEVERITY</span><select aria-label="Filter incidents by severity" value={severityFilter} onChange={(event) => setSeverityFilter(event.target.value)}><option value="all">All</option><option value="HIGH">High</option><option value="MEDIUM">Medium</option><option value="LOW">Low</option></select></label>
+          <label><span>SOURCE</span><select aria-label="Filter incidents by source" value={sourceFilter} onChange={(event) => setSourceFilter(event.target.value)}><option value="all">All sources</option><option value="global-monitor">Global Monitor</option><option value="reports">Report index</option><option value="missions">Mission metadata</option><option value="other">Other local</option></select></label>
           <label><span>ACKNOWLEDGMENT</span><select aria-label="Filter incidents by acknowledgment" value={ackFilter} onChange={(event) => setAckFilter(event.target.value)}><option value="all">All</option><option value="open">Unacknowledged</option><option value="acknowledged">Acknowledged</option></select></label>
           <button type="button" className="text-button incident-export" onClick={downloadDiagnosticReport}>⇩ Diagnostic report</button>
         </div>
@@ -168,7 +177,7 @@ export default function IncidentCenter({
               {visibleIncidents.map((incident) => (
                 <button type="button" key={incident.id} className={`incident-card ${selectedVisibleId === incident.id ? "selected" : ""}`} aria-pressed={selectedVisibleId === incident.id} onClick={() => setSelectedId(incident.id)}>
                   <span className="incident-card-mark" aria-hidden="true">△</span>
-                  <span className="incident-card-copy"><strong>{incident.project_name ?? "Observatory"} · {incident.reason_code}</strong><small>{incident.source}</small><span>{incident.summary}</span><small>OBSERVED · {displayTime(incident.observed_at_utc)}</small></span>
+                  <span className="incident-card-copy"><strong>{incident.project_name ?? "Observatory"} · {incident.reason_code}</strong><small>{incident.source}</small><span>{incident.summary}</span><small>OBSERVED · {displayTime(incident.observed_at_utc, displayTimeZone)}</small></span>
                   <span className="incident-card-status"><StatusTag status={incident.severity} /><StatusTag status={acknowledgements[incident.id] ? "RECORDED" : "UNKNOWN"}>{acknowledgements[incident.id] ? "ACKNOWLEDGED" : "OPEN"}</StatusTag></span>
                 </button>
               ))}
@@ -178,7 +187,7 @@ export default function IncidentCenter({
               {visibleAlerts.map((alert) => (
                 <button type="button" key={alert.id} className={`incident-card ${selectedVisibleId === alert.id ? "selected" : ""}`} aria-pressed={selectedVisibleId === alert.id} onClick={() => setSelectedId(alert.id)}>
                   <span className="incident-card-mark" aria-hidden="true">⌁</span>
-                  <span className="incident-card-copy"><strong>{alert.rule_id}</strong><small>{alert.source} · {alert.project_id ?? "Observatory"}</small><span>{alert.reason_code} · condition {alert.condition_status}</span><small>DETECTED · {displayTime(alert.detected_at_utc)}</small></span>
+                  <span className="incident-card-copy"><strong>{alert.rule_id}</strong><small>{alert.source} · {alert.project_id ?? "Observatory"}</small><span>{alert.reason_code} · condition {alert.condition_status}</span><small>DETECTED · {displayTime(alert.detected_at_utc, displayTimeZone)}</small></span>
                   <span className="incident-card-status"><StatusTag status={alert.severity} /><StatusTag status={alert.acknowledged_at_utc ? "RECORDED" : "UNKNOWN"}>{alert.acknowledged_at_utc ? "ACKNOWLEDGED" : "OPEN"}</StatusTag></span>
                 </button>
               ))}
@@ -212,7 +221,7 @@ export default function IncidentCenter({
                 <div><dt>Possible cause</dt><dd>{explanation.possible_cause}</dd></div>
                 <div><dt>Recommended investigation</dt><dd>{explanation.recommended_investigation}</dd></div>
                 <div><dt>Unverified hypothesis</dt><dd>{explanation.unverified_hypothesis}</dd></div>
-                <div><dt>Source event time</dt><dd>{displayTime(selectedIncident.source_timestamp_utc)}</dd></div>
+                <div><dt>Source event time</dt><dd>{displayTime(selectedIncident.source_timestamp_utc, displayTimeZone)}</dd></div>
                 {selectedIncident.repository && <div><dt>Repository reference</dt><dd><code>{selectedIncident.repository.source_id} · {selectedIncident.repository.branch} · {selectedIncident.repository.head}</code></dd></div>}
                 {selectedIncident.evidence_refs.length > 0 ? selectedIncident.evidence_refs.map((evidence) => <div key={`${evidence.path}:${evidence.sha256}`}><dt>Evidence · {evidence.role}</dt><dd><code>{evidence.path}<br />SHA-256 {evidence.sha256}</code></dd></div>) : <div><dt>Evidence reference</dt><dd>{selectedIncident.evidence_path ? <code>{selectedIncident.evidence_path}</code> : "No verified source digest or path was supplied by the observation."}</dd></div>}
                 {selectedIncident.report_id && <div><dt>Report reference</dt><dd><code>{selectedIncident.report_id} · {selectedIncident.evidence_sha256 ?? "SHA-256 UNKNOWN"}</code></dd></div>}
@@ -222,13 +231,13 @@ export default function IncidentCenter({
                 : selectedIncident.report_id && <p className="report-download-disabled">Report download unavailable · {report?.source_validation_status ?? (reports.status === "error" ? "ERROR" : "UNKNOWN")}.</p>}
               <div className="incident-ack-box">
                 <strong>Investigation tracking</strong>
-                <p>{selectedAckAt ? `Acknowledged locally at ${displayTime(selectedAckAt)}. The source condition remains ${selectedIncident.condition_status}.` : "OPEN · no local acknowledgment is recorded. Acknowledgment does not resolve the source condition."}</p>
+                <p>{selectedAckAt ? `Acknowledged locally at ${displayTime(selectedAckAt, displayTimeZone)}. The source condition remains ${selectedIncident.condition_status}.` : "OPEN · no local acknowledgment is recorded. Acknowledgment does not resolve the source condition."}</p>
                 {tab === "alerts" && !selectedAckAt && <button type="button" className="text-button" onClick={() => acknowledge(selectedIncident.id)}>Acknowledge locally</button>}
                 {(storageMessage || (acknowledgementSnapshot === ACK_STORAGE_UNAVAILABLE ? "Local acknowledgment storage is unavailable; source incidents remain unchanged." : null)) && <small role="status">{storageMessage ?? "Local acknowledgment storage is unavailable; source incidents remain unchanged."}</small>}
               </div>
             </>
           ) : selectedAlert ? (
-            <dl className="report-evidence-list incident-evidence-list"><div><dt>Alert rule</dt><dd><code>{selectedAlert.rule_id}</code></dd></div><div><dt>Reason code</dt><dd>{selectedAlert.reason_code}</dd></div><div><dt>Detected</dt><dd>{displayTime(selectedAlert.detected_at_utc)}</dd></div><div><dt>Acknowledged</dt><dd>{displayTime(selectedAlert.acknowledged_at_utc)}</dd></div><div><dt>Condition</dt><dd>{selectedAlert.condition_status} · unchanged by acknowledgment</dd></div></dl>
+            <dl className="report-evidence-list incident-evidence-list"><div><dt>Alert rule</dt><dd><code>{selectedAlert.rule_id}</code></dd></div><div><dt>Reason code</dt><dd>{selectedAlert.reason_code}</dd></div><div><dt>Detected</dt><dd>{displayTime(selectedAlert.detected_at_utc, displayTimeZone)}</dd></div><div><dt>Acknowledged</dt><dd>{displayTime(selectedAlert.acknowledged_at_utc, displayTimeZone)}</dd></div><div><dt>Condition</dt><dd>{selectedAlert.condition_status} · unchanged by acknowledgment</dd></div></dl>
           ) : <div className="report-list-empty"><strong>NO INCIDENT SELECTED</strong><p>Details remain UNKNOWN until a supported condition is observed.</p></div>}
         </aside>
       </div>

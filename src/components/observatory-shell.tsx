@@ -24,12 +24,17 @@ import MissionCenter, { type MissionCenterReadState } from "@/components/mission
 import MarketDataExplorer from "@/components/market-data-explorer";
 import ResearchWorkspaces, { type ReportIndexReadState } from "@/components/research-workspaces";
 import {
+  DEFAULT_DISPLAY_PREFERENCES,
+  DISPLAY_DENSITIES,
+  DISPLAY_TIME_ZONES,
   LOCKED_PALETTES,
   createPreferenceStore,
   normalizePalette,
+  parseDisplayPreferences,
   parsePaletteMapPreference,
   resolveTheme,
 } from "@/lib/preferences.js";
+import { formatDisplayTimestamp } from "@/lib/time-display.js";
 
 type ThemeMode = "light" | "dark";
 type ProjectId = "futures" | "polymarket" | "ov1";
@@ -62,6 +67,7 @@ type SourceRecord = {
 
 const STORAGE_THEME = "qo-theme";
 const STORAGE_PALETTE = "qo-chart-palettes";
+const STORAGE_DISPLAY = "qo-display-preferences";
 const PREFERENCE_EVENT = "qo-preferences-update";
 const preferenceStore = createPreferenceStore(
   () => window.localStorage,
@@ -151,8 +157,8 @@ const SECTION_COPY: Record<SectionId, { title: string; kicker: string; descripti
   },
   terminal: {
     title: "Trading Terminal",
-    kicker: "RESEARCH CANVAS / NO CONNECTED FEED",
-    description: "Workspace controls are ready; a chart stays empty until an eligible source series is verified.",
+    kicker: "HISTORICAL RESEARCH / NO ORDER EXECUTION",
+    description: "Inspect the verified public historical market series. No live feed, order entry, or engine activity is connected.",
   },
   replay: {
     title: "Replay & Backtest",
@@ -192,7 +198,7 @@ const SECTION_COPY: Record<SectionId, { title: string; kicker: string; descripti
   settings: {
     title: "Settings",
     kicker: "LOCAL DISPLAY PREFERENCES",
-    description: "Theme and chart series colors are stored in this browser and do not alter source truth.",
+    description: "Theme, density, and clock display are stored in this browser and do not alter source truth.",
   },
 };
 
@@ -208,9 +214,9 @@ function statusTone(status: string | undefined): "unknown" | "verified" | "stale
   return "unknown";
 }
 
-function formatMonitorTimestamp(value: string | null | undefined) {
+function formatMonitorTimestamp(value: string | null | undefined, timeZone = "UTC") {
   if (!value) return "NOT OBSERVED";
-  return `${value.replace("T", " ").replace(/\.\d{3}Z$/, "Z")} · UTC`;
+  return formatDisplayTimestamp(value, timeZone);
 }
 
 function SourceIcon({ source }: { source: SourceRecord }) {
@@ -231,8 +237,10 @@ function EmptyModule({ title, body, glyph = "·" }: { title: string; body: strin
 export default function ObservatoryShell() {
   const storedTheme = useSyncExternalStore(subscribePreferences, () => readPreference(STORAGE_THEME), getServerPreference);
   const storedPalette = useSyncExternalStore(subscribePreferences, () => readPreference(STORAGE_PALETTE), getServerPreference);
+  const storedDisplayPreferences = useSyncExternalStore(subscribePreferences, () => readPreference(STORAGE_DISPLAY), getServerPreference);
   const theme = resolveTheme(storedTheme);
   const paletteByTheme = useMemo(() => parsePaletteMapPreference(storedPalette), [storedPalette]);
+  const displayPreferences = useMemo(() => parseDisplayPreferences(storedDisplayPreferences), [storedDisplayPreferences]);
   const [section, setSection] = useState<SectionId>("overview");
   const [projectFilter, setProjectFilter] = useState<ProjectFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
@@ -244,6 +252,7 @@ export default function ObservatoryShell() {
   const [monitorReload, setMonitorReload] = useState(0);
   const [reportReload, setReportReload] = useState(0);
   const [missionReload, setMissionReload] = useState(0);
+  const [buildIdentity, setBuildIdentity] = useState<{ status: "loading" | "unknown" | "verified"; version?: string; build_id?: string; source_head?: string; dirty_at_build?: boolean; built_at_utc?: string; port?: number; process_id?: number; reason_code?: string }>({ status: "loading" });
   const searchRef = useRef<HTMLInputElement>(null);
   const activeNavRef = useRef<HTMLButtonElement>(null);
 
@@ -330,6 +339,26 @@ export default function ObservatoryShell() {
       controller.abort();
     };
   }, [section, missionReload]);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/build-identity", { cache: "no-store" })
+      .then(async (response) => {
+        const payload: unknown = await response.json();
+        if (!response.ok || !payload || typeof payload !== "object") throw new Error("BUILD IDENTITY UNKNOWN");
+        return payload as { status?: string; version?: string; build_id?: string; source_head?: string; dirty_at_build?: boolean; built_at_utc?: string; port?: number; process_id?: number; reason_code?: string };
+      })
+      .then((payload) => {
+        if (!active) return;
+        if (payload.status === "VERIFIED" && typeof payload.version === "string" && typeof payload.build_id === "string") {
+          setBuildIdentity({ status: "verified", version: payload.version, build_id: payload.build_id, source_head: payload.source_head, dirty_at_build: payload.dirty_at_build, built_at_utc: payload.built_at_utc, port: payload.port, process_id: payload.process_id });
+        } else {
+          setBuildIdentity({ status: "unknown", version: payload.version, reason_code: payload.reason_code ?? "BUILD_IDENTITY_UNKNOWN" });
+        }
+      })
+      .catch(() => { if (active) setBuildIdentity({ status: "unknown", reason_code: "BUILD_IDENTITY_UNKNOWN" }); });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
@@ -433,16 +462,22 @@ export default function ObservatoryShell() {
     writePreference(STORAGE_THEME, nextTheme);
   }
 
+  function changeDisplayPreference(key: "density" | "timeZone", value: string) {
+    const next = parseDisplayPreferences(JSON.stringify({ ...displayPreferences, [key]: value }));
+    writePreference(STORAGE_DISPLAY, JSON.stringify(next));
+  }
+
   function updateUrl(state: { section: SectionId; projectFilter: ProjectFilter; searchQuery: string }, replace = false) {
     const href = serializeNavigationState(window.location.href, state);
     if (replace) window.history.replaceState(null, "", href);
     else window.history.pushState(null, "", href);
   }
 
-  function navigateToSection(nextSection: SectionId) {
-    if (section === nextSection) return;
-    updateUrl({ section: nextSection, projectFilter, searchQuery });
+  function navigateToSection(nextSection: SectionId, nextSearchQuery = searchQuery) {
+    if (section === nextSection && searchQuery === nextSearchQuery) return;
+    updateUrl({ section: nextSection, projectFilter, searchQuery: nextSearchQuery });
     setSection(nextSection);
+    setSearchQuery(nextSearchQuery);
     if (nextSection === "replay" || nextSection === "reports" || nextSection === "incidents" || nextSection === "missions") {
       setReportRead({ status: "loading" });
     }
@@ -474,6 +509,12 @@ export default function ObservatoryShell() {
     const next = normalizePalette(LOCKED_PALETTES[theme], theme);
     const combined = { ...paletteByTheme, [theme]: next };
     writePreference(STORAGE_PALETTE, JSON.stringify(combined));
+  }
+
+  function resetAllPreferences() {
+    writePreference(STORAGE_THEME, "light");
+    writePreference(STORAGE_PALETTE, JSON.stringify(LOCKED_PALETTES));
+    writePreference(STORAGE_DISPLAY, JSON.stringify(DEFAULT_DISPLAY_PREFERENCES));
   }
 
   function exportSourceSnapshot() {
@@ -508,7 +549,7 @@ export default function ObservatoryShell() {
           <p><StatusLabel tone="error">ERROR</StatusLabel> <strong>Global monitor unavailable.</strong> The request failed; per-engine source state remains UNKNOWN.</p>
         ) : (
           <p>
-            Observatory check <time dateTime={checkedAt ?? undefined}>{formatMonitorTimestamp(checkedAt)}</time> ·
+            Observatory check <time dateTime={checkedAt ?? undefined}>{formatMonitorTimestamp(checkedAt, displayPreferences.timeZone)}</time> ·
             {` ${verifiedWorkflows} workflow record${verifiedWorkflows === 1 ? "" : "s"} and ${researchRecords} research status record${researchRecords === 1 ? "" : "s"}. `}
             Source freshness and runtime remain separate; UNKNOWN is preserved where evidence is absent.
           </p>
@@ -526,7 +567,7 @@ export default function ObservatoryShell() {
               <p className="eyebrow">READ-ONLY WORKSPACE</p>
               <h2>{selectedSource ? selectedSource.shortName : "Research canvas"}</h2>
             </div>
-            <span className="source-stamp">OBSERVATORY · {monitorRead.status === "ready" ? formatMonitorTimestamp(monitorRead.response.checked_at_utc) : monitorRead.status === "loading" ? "CHECKING" : "ERROR"}</span>
+            <span className="source-stamp">OBSERVATORY · {monitorRead.status === "ready" ? formatMonitorTimestamp(monitorRead.response.checked_at_utc, displayPreferences.timeZone) : monitorRead.status === "loading" ? "CHECKING" : "ERROR"}</span>
           </div>
           <div className="chart-toolbar">
             <div className="segmented-control" role="group" aria-label="Workspace view">
@@ -594,7 +635,7 @@ export default function ObservatoryShell() {
                     <div><dt>Source time</dt><dd className="mono-value">{monitor?.source_timestamp_utc ?? (monitor?.project_id === "ov1" ? "UNKNOWN · no approved source" : monitor ? "UNKNOWN · absent from approved artifact" : "UNKNOWN · source not observed")}</dd></div>
                     <div><dt>Repository</dt><dd className="mono-value">{repository ? `${repository.source_id} · ${repository.branch}` : "UNKNOWN"}</dd></div>
                     <div><dt>Repository HEAD</dt><dd className="mono-value">{repository?.head ?? "UNKNOWN"}</dd></div>
-                    <div><dt>Observed by app</dt><dd className="mono-value">{formatMonitorTimestamp(monitor?.observed_at_utc)}</dd></div>
+                    <div><dt>Observed by app</dt><dd className="mono-value">{formatMonitorTimestamp(monitor?.observed_at_utc, displayPreferences.timeZone)}</dd></div>
                     <div><dt>Blocker</dt><dd>{monitorRead.status === "error" ? projectEvidenceSummary(monitor) : monitor?.reason_code ? projectEvidenceSummary(monitor) : "No blocker recorded for this verified workflow claim."}</dd></div>
                   </dl>
                   <div className="evidence-ref-list">
@@ -607,6 +648,10 @@ export default function ObservatoryShell() {
                       </div>
                     )) : <p className="evidence-ref-empty">No verified source artifact reference is available.</p>}
                   </div>
+                  <div className="workspace-evidence-actions">
+                    <button type="button" className="text-button" onClick={() => navigateToSection("incidents")}>Open Incident Center</button>
+                    <button type="button" className="text-button" onClick={() => navigateToSection("reports", "Integration Matrix")}>Open integration report</button>
+                  </div>
                 </>
               );
             })()
@@ -617,7 +662,7 @@ export default function ObservatoryShell() {
               <p className="inspector-note">Repository and schema evidence is not runtime or research evidence. No market data, performance, orders, fills, or outcomes are loaded.</p>
             </>
           )}
-          <div className="inspector-footer"><span className="square-marker" aria-hidden="true" /> OBSERVATORY CHECK · {monitorRead.status === "ready" ? formatMonitorTimestamp(monitorRead.response.checked_at_utc) : monitorRead.status === "loading" ? "CHECKING" : "ERROR"}</div>
+          <div className="inspector-footer"><span className="square-marker" aria-hidden="true" /> OBSERVATORY CHECK · {monitorRead.status === "ready" ? formatMonitorTimestamp(monitorRead.response.checked_at_utc, displayPreferences.timeZone) : monitorRead.status === "loading" ? "CHECKING" : "ERROR"}</div>
         </aside>
       </section>
     );
@@ -650,7 +695,7 @@ export default function ObservatoryShell() {
                         <td>{monitor?.research_status ?? "UNKNOWN"}</td>
                         <td><StatusLabel tone={statusTone(monitor?.freshness_status)}>{monitor?.freshness_status ?? "UNKNOWN"}</StatusLabel></td>
                         <td><StatusLabel>{monitor?.runtime_status ?? "UNKNOWN"}</StatusLabel></td>
-                        <td className="date-cell">{formatMonitorTimestamp(monitor?.observed_at_utc)}</td>
+                        <td className="date-cell">{formatMonitorTimestamp(monitor?.observed_at_utc, displayPreferences.timeZone)}</td>
                       </tr>
                     );
                   })()
@@ -712,6 +757,27 @@ export default function ObservatoryShell() {
           </div>
           <button type="button" className="text-button reset-button" onClick={resetChartColors}>Reset to locked defaults <span aria-hidden="true">↺</span></button>
         </section>
+        <section className="panel settings-panel display-settings-panel">
+          <div className="panel-heading"><div><p className="eyebrow">LOCAL DISPLAY</p><h2>Density & time zone</h2></div><span className="setting-index">03</span></div>
+          <p className="settings-help">These choices are stored in this browser. Source event times and the historical Market Data chart stay in UTC; Observatory observation labels use the selected time zone.</p>
+          <label className="setting-select"><span>WORKSPACE DENSITY</span><select value={displayPreferences.density} onChange={(event) => changeDisplayPreference("density", event.target.value)}>{DISPLAY_DENSITIES.map((density) => <option key={density} value={density}>{density === "comfortable" ? "Comfortable" : "Compact"}</option>)}</select></label>
+          <label className="setting-select"><span>OBSERVATORY TIME DISPLAY</span><select value={displayPreferences.timeZone} onChange={(event) => changeDisplayPreference("timeZone", event.target.value)}>{DISPLAY_TIME_ZONES.map((zone) => <option key={zone} value={zone}>{zone}</option>)}</select></label>
+          <button type="button" className="text-button reset-button" onClick={resetAllPreferences}>Reset all display preferences</button>
+        </section>
+        <section className="panel settings-panel build-identity-panel">
+          <div className="panel-heading"><div><p className="eyebrow">RUNNING APP</p><h2>Build identity</h2></div><StatusLabel tone={buildIdentity.status === "verified" ? "verified" : buildIdentity.status === "unknown" ? "unknown" : "muted"}>{buildIdentity.status === "verified" ? "VERIFIED" : buildIdentity.status === "loading" ? "CHECKING" : "BUILD IDENTITY UNKNOWN"}</StatusLabel></div>
+          <dl className="report-evidence-list">
+            <div><dt>Application version</dt><dd>{buildIdentity.version ?? "UNKNOWN"}</dd></div>
+            <div><dt>Build ID</dt><dd><code>{buildIdentity.build_id ?? "UNKNOWN"}</code></dd></div>
+            <div><dt>Source HEAD at build</dt><dd><code>{buildIdentity.source_head ?? "UNKNOWN"}</code></dd></div>
+            <div><dt>Worktree dirty at build</dt><dd>{buildIdentity.dirty_at_build === undefined ? "UNKNOWN" : buildIdentity.dirty_at_build ? "YES" : "NO"}</dd></div>
+            <div><dt>Build time</dt><dd>{buildIdentity.built_at_utc ?? "UNKNOWN"}</dd></div>
+            <div><dt>Loopback port</dt><dd>{buildIdentity.port ?? "UNKNOWN"}</dd></div>
+            <div><dt>Serving process</dt><dd>{buildIdentity.process_id ?? "UNKNOWN"}</dd></div>
+            {buildIdentity.reason_code && <div><dt>Identity reason</dt><dd>{buildIdentity.reason_code}</dd></div>}
+          </dl>
+          <p className="settings-help">A running source revision is shown only when the isolated local launcher and its build manifest agree. Version alone does not prove which build is serving.</p>
+        </section>
         <section className="panel settings-panel safety-panel">
           <div className="panel-heading"><div><p className="eyebrow">SOURCE POLICY</p><h2>Read-only by design</h2></div><span className="safety-symbol" aria-hidden="true">◇</span></div>
           <p className="settings-help">The monitor reads one fixed Futures governance document and committed Polymarket README/schema artifacts. OV1 source identity remains UNKNOWN. No runtime/data workspace, order endpoint, wallet, or credential connection is used. Browser preferences do not modify source projects.</p>
@@ -738,6 +804,17 @@ export default function ObservatoryShell() {
 
   function renderSectionContent() {
     if (section === "market-data") return <MarketDataExplorer />;
+    if (section === "terminal") {
+      return (
+        <section className="terminal-workspace" aria-label="Read-only research terminal">
+          <div className="terminal-context panel">
+            <div><p className="eyebrow">RESEARCH TERMINAL / HISTORICAL ONLY</p><strong>Public market chart · no order execution</strong><p>This view reuses the accepted local market archive. Its candle prices are historical observations, not live quotes or engine activity.</p></div>
+            <button type="button" className="text-button" onClick={() => navigateToSection("overview")}>View three-engine status</button>
+          </div>
+          <MarketDataExplorer />
+        </section>
+      );
+    }
     if (section === "settings") return renderSettings();
     if (section === "incidents") return (
       <IncidentCenter
@@ -746,12 +823,13 @@ export default function ObservatoryShell() {
         missions={missionRead}
         projectFilter={projectFilter}
         searchQuery={searchQuery}
+        displayTimeZone={displayPreferences.timeZone}
         onRetryMonitor={retryGlobalMonitor}
         onRetryReports={retryReports}
         onRetryMissions={retryMissionMetadata}
       />
     );
-    if (section === "missions") return <MissionCenter state={missionRead} reports={reportRead} searchQuery={searchQuery} onRetry={retryMissionMetadata} />;
+    if (section === "missions") return <MissionCenter state={missionRead} reports={reportRead} searchQuery={searchQuery} displayTimeZone={displayPreferences.timeZone} onRetry={retryMissionMetadata} />;
     if (section === "replay" || section === "analytics" || section === "journal" || section === "reports") {
       return (
         <ResearchWorkspaces
@@ -760,21 +838,21 @@ export default function ObservatoryShell() {
           monitorProjects={monitorRead.status === "ready" ? monitorRead.response.projects : null}
           projectFilter={projectFilter}
           searchQuery={searchQuery}
+          displayTimeZone={displayPreferences.timeZone}
           reportState={reportRead}
           onRetryReports={retryReports}
+          onOpenMarketData={() => navigateToSection("market-data")}
         />
       );
     }
-    if (section === "overview" || section === "terminal") {
-      return <>{section === "overview" && renderGlobalStatusNotice()}{renderChartWorkspace()}{renderSourceLedger()}</>;
-    }
+    if (section === "overview") return <>{renderGlobalStatusNotice()}{renderChartWorkspace()}{renderSourceLedger()}</>;
     return null;
   }
 
   const currentPage = SECTION_COPY[section];
 
   return (
-    <div className="application" data-theme={theme} style={colorStyle}>
+    <div className="application" data-theme={theme} data-density={displayPreferences.density} style={colorStyle}>
       <header className="app-header">
         <a href="#main-content" className="brand-lockup" aria-label="Return to Global Monitoring overview" onClick={() => navigateToSection("overview")}>
           <span className="brand-emblem" aria-hidden="true"><i /><i /><i /><i /></span>
@@ -832,7 +910,7 @@ export default function ObservatoryShell() {
             <div className="rail-status-heading"><span className="pulse-square" aria-hidden="true" />LOCAL STATUS</div>
             <p>Data feeds <strong>UNKNOWN</strong></p>
             <p>Trading engines <strong>NOT CONNECTED</strong></p>
-            <p>Last check <strong>{monitorRead.status === "ready" ? formatMonitorTimestamp(monitorRead.response.checked_at_utc) : monitorRead.status === "loading" ? "CHECKING" : "ERROR"}</strong></p>
+            <p>Last check <strong>{monitorRead.status === "ready" ? formatMonitorTimestamp(monitorRead.response.checked_at_utc, displayPreferences.timeZone) : monitorRead.status === "loading" ? "CHECKING" : "ERROR"}</strong></p>
           </div>
           <div className="rail-footnote">NO ORDERS · NO CREDENTIALS<br />EVIDENCE FIRST</div>
         </aside>
@@ -841,7 +919,7 @@ export default function ObservatoryShell() {
           <section className="page-mast">
             <div className="mast-pattern" aria-hidden="true"><span>Q</span><span>O</span><span>·</span><span>R</span><span>·</span><span>0</span><span>1</span></div>
             <div className="mast-title"><p className="eyebrow">{currentPage.kicker}</p><h1>{currentPage.title}<span className="title-block" aria-hidden="true" /></h1><p>{currentPage.description}</p></div>
-            <div className="mast-right"><span className="date-stamp">OBSERVATORY CHECK · {monitorRead.status === "ready" ? formatMonitorTimestamp(monitorRead.response.checked_at_utc) : monitorRead.status === "loading" ? "CHECKING" : "ERROR"}</span><span className="mast-quote">“Evidence before<br />interpretation.”</span></div>
+            <div className="mast-right"><span className="date-stamp">OBSERVATORY CHECK · {monitorRead.status === "ready" ? formatMonitorTimestamp(monitorRead.response.checked_at_utc, displayPreferences.timeZone) : monitorRead.status === "loading" ? "CHECKING" : "ERROR"}</span><span className="mast-quote">“Evidence before<br />interpretation.”</span></div>
           </section>
 
           <section className="source-strip" aria-label="Engine source status">
@@ -864,7 +942,7 @@ export default function ObservatoryShell() {
           )}
           {renderSectionContent()}
 
-          <footer className="app-footer"><span>QUANT OBSERVATORY · LOCAL READ-ONLY MONITOR</span><span>Source evidence only · freshness, runtime, and trading outcomes remain separate</span><span>QO-M060 · {monitorRead.status === "ready" ? formatMonitorTimestamp(monitorRead.response.checked_at_utc) : monitorRead.status === "loading" ? "CHECKING" : "ERROR"}</span></footer>
+          <footer className="app-footer"><span>QUANT OBSERVATORY · LOCAL READ-ONLY MONITOR</span><span>Source evidence only · freshness, runtime, and trading outcomes remain separate</span><span>QO-M060 · {monitorRead.status === "ready" ? formatMonitorTimestamp(monitorRead.response.checked_at_utc, displayPreferences.timeZone) : monitorRead.status === "loading" ? "CHECKING" : "ERROR"}</span></footer>
         </main>
       </div>
     </div>

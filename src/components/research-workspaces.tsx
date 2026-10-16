@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   createAnalyticsWorkspace,
   createJournalWorkspace,
@@ -9,6 +9,7 @@ import {
 } from "@/lib/research-workspace-model.js";
 import { createReplayWorkspace, validateReplayWorkspace } from "@/lib/replay-contract.js";
 import { validateReportIndex } from "@/lib/reporting-contract.js";
+import { formatDisplayTimestamp } from "@/lib/time-display.js";
 
 type ProjectId = "futures" | "polymarket" | "ov1";
 type SectionId = "replay" | "analytics" | "journal" | "reports";
@@ -95,10 +96,11 @@ function ProjectEvidenceList({ projects, reason }: { projects: WorkspaceProject[
   );
 }
 
-function AnalyticsWorkspace({ projects, projectFilter, searchQuery }: {
+function AnalyticsWorkspace({ projects, projectFilter, searchQuery, onOpenMarketData }: {
   projects: WorkspaceProject[];
   projectFilter: ProjectFilter;
   searchQuery: string;
+  onOpenMarketData: () => void;
 }) {
   const analytics = validateAnalyticsWorkspace(createAnalyticsWorkspace(projects.map((project) => ({
     project_id: project.id,
@@ -137,6 +139,7 @@ function AnalyticsWorkspace({ projects, projectFilter, searchQuery }: {
           <div className="panel-heading"><div><p className="eyebrow">SOURCE REVIEW</p><h2>Eligible data paths</h2></div><span className="source-stamp">3 ENGINES</span></div>
           <ProjectEvidenceList projects={visible} reason="analytics" />
           <p className="workspace-caveat">A verified governance or schema document is source evidence, not a performance record.</p>
+          <button type="button" className="text-button" onClick={onOpenMarketData}>Open verified market analytics</button>
         </aside>
       </div>
     </section>
@@ -190,12 +193,13 @@ function ReplayEvidenceLink({ state, reportId, label }: { state: ReportIndexRead
   return <span className="replay-evidence-missing"><strong>{status}</strong><small>{label} · local evidence index</small></span>;
 }
 
-function ReplayWorkspace({ projects, projectFilter, searchQuery, reportState, onRetryReports }: {
+function ReplayWorkspace({ projects, projectFilter, searchQuery, reportState, onRetryReports, onOpenMarketData }: {
   projects: WorkspaceProject[];
   projectFilter: ProjectFilter;
   searchQuery: string;
   reportState: ReportIndexReadState;
   onRetryReports: () => void;
+  onOpenMarketData: () => void;
 }) {
   const workspace = validateReplayWorkspace(createReplayWorkspace());
   const visible = visibleProjects(projects, projectFilter, searchQuery);
@@ -252,6 +256,8 @@ function ReplayWorkspace({ projects, projectFilter, searchQuery, reportState, on
           <ReplayEvidenceLink state={reportState} reportId="m060-source-eligibility" label="Source eligibility matrix" />
           <ReplayEvidenceLink state={reportState} reportId="m060-replay-validation" label="Replay validation report" />
         </div>
+        <p className="workspace-caveat">The available Market Data Replay reveals public market candles only; it is not Strategy Replay, an engine replay, or a backtest.</p>
+        <button type="button" className="text-button" onClick={onOpenMarketData}>Open public Market Data Replay</button>
         {reportState.status === "error" && <button type="button" className="text-button replay-evidence-retry" onClick={onRetryReports}>Retry local evidence index</button>}
       </article>
 
@@ -276,21 +282,48 @@ function ReportAvailabilityLabel({ report }: { report: ReportIndex["reports"][nu
   return <StatusLabel status={report.availability}>{report.availability}</StatusLabel>;
 }
 
-function ReportsWorkspace({ state, projectFilter, searchQuery, onRetry }: {
+function ReportsWorkspace({ state, projectFilter, searchQuery, displayTimeZone, onRetry }: {
   state: ReportIndexReadState;
   projectFilter: ProjectFilter;
   searchQuery: string;
+  displayTimeZone: string;
   onRetry: () => void;
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [categoryFilter, setCategoryFilter] = useState<"all" | "mission" | "project">("all");
+  const [availabilityFilter, setAvailabilityFilter] = useState<"all" | "AVAILABLE" | "UNKNOWN" | "BLOCKED" | "ERROR">("all");
+  const [previewState, setPreviewState] = useState<{ key: string; status: "ready"; content: string } | { key: string; status: "error"; message: string }>({ key: "", status: "error", message: "No report preview has been loaded." });
   const reports = state.status === "ready" ? state.index.reports : [];
   const normalized = searchQuery.trim().toLocaleLowerCase();
-  const filteredReports = reports.filter((report) => !normalized || [report.id, report.title, report.category, report.path, report.declared_status]
-    .join(" ").toLocaleLowerCase().includes(normalized));
+  const filteredReports = reports.filter((report) => (categoryFilter === "all" || report.category === categoryFilter)
+    && (availabilityFilter === "all" || report.availability === availabilityFilter)
+    && (!normalized || [report.id, report.title, report.category, report.path, report.declared_status, report.availability]
+      .join(" ").toLocaleLowerCase().includes(normalized)));
   const selected = filteredReports.find((report) => report.id === selectedId)
     ?? filteredReports.find((report) => report.availability === "AVAILABLE")
     ?? filteredReports[0]
     ?? null;
+
+  const previewKey = selected?.downloadable && selected.source_sha256 ? `${selected.id}:${selected.source_sha256}` : null;
+  const displayedPreviewState = previewKey === null
+    ? { status: "idle" as const }
+    : previewState.key === previewKey ? previewState : { status: "loading" as const };
+
+  useEffect(() => {
+    if (!previewKey || !selected?.downloadable || !selected.source_sha256) return;
+    const controller = new AbortController();
+    const query = new URLSearchParams({ preview: selected.id, sha256: selected.source_sha256 });
+    fetch(`/api/reporting-workspace?${query.toString()}`, { cache: "no-store", signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error(response.status === 409 ? "The indexed report changed. Refresh the report index before previewing." : `Preview unavailable (HTTP ${response.status}).`);
+        return response.text();
+      })
+      .then((content) => { if (!controller.signal.aborted) setPreviewState({ key: previewKey, status: "ready", content }); })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) setPreviewState({ key: previewKey, status: "error", message: error instanceof Error ? error.message : "Preview unavailable." });
+      });
+    return () => controller.abort();
+  }, [previewKey, selected?.id, selected?.downloadable, selected?.source_sha256]);
 
   return (
     <section className="reports-workspace" aria-label="Reports workspace">
@@ -303,7 +336,7 @@ function ReportsWorkspace({ state, projectFilter, searchQuery, onRetry }: {
           </figure>
         </div>
         <div className="report-archive-status" role="status" aria-live="polite">
-          {state.status === "ready" ? <><StatusLabel status="VERIFIED">INDEX READ</StatusLabel><span>FILE HASHES BIND THE LOCAL BYTES READ; DOCUMENT STATUS IS SELF-DECLARED.</span><time dateTime={state.index.checked_at_utc}>{state.index.checked_at_utc.replace("T", " ").replace(/\.\d{3}Z$/, "Z")} · OBSERVATORY CHECK UTC</time></>
+          {state.status === "ready" ? <><StatusLabel status="VERIFIED">INDEX READ</StatusLabel><span>FILE HASHES BIND THE LOCAL BYTES READ; DOCUMENT STATUS IS SELF-DECLARED.</span><time dateTime={state.index.checked_at_utc}>{formatDisplayTimestamp(state.index.checked_at_utc, displayTimeZone)} · OBSERVATORY CHECK</time></>
             : state.status === "error" ? <><StatusLabel status="ERROR">INDEX ERROR</StatusLabel><span>The local report index could not be read; report state is not inferred.</span><button type="button" className="text-button" onClick={onRetry}>Retry</button></>
               : <><StatusLabel status="unknown">{state.status === "idle" ? "NOT LOADED" : "CHECKING"}</StatusLabel><span>Reading fixed local report paths. No engine source or outcome data is read.</span></>}
         </div>
@@ -312,6 +345,12 @@ function ReportsWorkspace({ state, projectFilter, searchQuery, onRetry }: {
       <div className="reports-layout">
         <article className="panel report-list-panel">
           <div className="panel-heading"><div><p className="eyebrow">REPORT INDEX</p><h2>Mission & project records</h2></div><span className="source-stamp">{state.status === "ready" ? `${filteredReports.length} / ${reports.length} FILES` : "LOCAL FILES"}</span></div>
+          {state.status === "ready" ? (
+            <div className="report-filter-row" aria-label="Report filters">
+              <label><span>DOCUMENT CATEGORY</span><select aria-label="Filter reports by document category" value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value as typeof categoryFilter)}><option value="all">All local records</option><option value="mission">Mission reports</option><option value="project">Project documents</option></select></label>
+              <label><span>FILE AVAILABILITY</span><select aria-label="Filter reports by file availability" value={availabilityFilter} onChange={(event) => setAvailabilityFilter(event.target.value as typeof availabilityFilter)}><option value="all">All states</option><option value="AVAILABLE">Available</option><option value="UNKNOWN">Missing · UNKNOWN</option><option value="BLOCKED">Blocked</option><option value="ERROR">Read error</option></select></label>
+            </div>
+          ) : null}
           {state.status === "ready" ? (
             <div className="report-list">
               {filteredReports.map((report) => (
@@ -324,7 +363,7 @@ function ReportsWorkspace({ state, projectFilter, searchQuery, onRetry }: {
               {filteredReports.length === 0 && <p className="table-empty">No local report files match this search.</p>}
             </div>
           ) : <div className="report-list-empty" role="status"><span className="empty-glyph" aria-hidden="true">{state.status === "error" ? "×" : "◌"}</span><strong>{state.status === "error" ? "REPORT INDEX UNAVAILABLE" : "REPORT INDEX NOT YET AVAILABLE"}</strong><p>{state.status === "error" ? "File availability and document status remain UNKNOWN." : "The fixed Observatory-local report index is loading."}</p>{state.status === "error" && <button type="button" className="text-button" onClick={onRetry}>Retry report index</button>}</div>}
-          <p className="report-note">The project filter is {projectFilter === "all" ? "All engines" : projectFilter.toUpperCase()}; mission reports remain local Observatory records and are not reclassified as engine evidence.</p>
+          <p className="report-note">The global engine filter is {projectFilter === "all" ? "All engines" : projectFilter.toUpperCase()}. These fixed files belong to this Observatory checkout and carry no verified per-engine document ownership, so they remain separate from engine evidence.</p>
         </article>
 
         <aside className="panel report-inspector-panel" aria-label="Selected report details">
@@ -341,6 +380,13 @@ function ReportsWorkspace({ state, projectFilter, searchQuery, onRetry }: {
                 <div><dt>SHA-256</dt><dd><code>{selected.source_sha256 ?? "UNKNOWN"}</code></dd></div>
               </dl>
               {selected.downloadable && selected.source_sha256 ? <a className="report-download" href={`/api/reporting-workspace?download=${encodeURIComponent(selected.id)}&sha256=${selected.source_sha256}`}>⇩ <span>Download report file</span><small>Markdown · indexed bytes</small></a> : <p className="report-download-disabled">Download unavailable · {selected.reason_code ?? "source file not verified"}</p>}
+              <section className="report-preview" aria-label="Digest-bound report preview">
+                <div className="panel-heading"><div><p className="eyebrow">SAFE TEXT PREVIEW</p><h3>Indexed document bytes</h3></div><span className="source-stamp">{displayedPreviewState.status === "ready" ? "SHA-256 BOUND" : displayedPreviewState.status.toUpperCase()}</span></div>
+                {displayedPreviewState.status === "loading" && <p className="report-preview-state" role="status">Reading the fixed report ID against the displayed SHA-256…</p>}
+                {displayedPreviewState.status === "error" && <p className="report-preview-state status-error" role="alert">{displayedPreviewState.message}</p>}
+                {displayedPreviewState.status === "ready" && <pre>{displayedPreviewState.content}</pre>}
+                {displayedPreviewState.status === "idle" && <p className="report-preview-state">Preview remains unavailable until an indexed file is verified.</p>}
+              </section>
               <p className="report-note">File integrity verifies the allowlisted local path and captured bytes. A report&apos;s declared PASS is not independent proof of every claim it contains.</p>
             </>
           ) : <div className="report-list-empty"><strong>NO REPORT SELECTED</strong><p>Report details stay UNKNOWN until a fixed local artifact is available.</p></div>}
@@ -350,14 +396,16 @@ function ReportsWorkspace({ state, projectFilter, searchQuery, onRetry }: {
   );
 }
 
-export default function ResearchWorkspaces({ section, projects, monitorProjects, projectFilter, searchQuery, reportState, onRetryReports }: {
+export default function ResearchWorkspaces({ section, projects, monitorProjects, projectFilter, searchQuery, displayTimeZone, reportState, onRetryReports, onOpenMarketData }: {
   section: SectionId;
   projects: BaseProject[];
   monitorProjects: MonitorProject[] | null;
   projectFilter: ProjectFilter;
   searchQuery: string;
+  displayTimeZone: string;
   reportState: ReportIndexReadState;
   onRetryReports: () => void;
+  onOpenMarketData: () => void;
 }) {
   const mappedProjects = useMemo(() => {
     const statuses = new Map((monitorProjects ?? []).map((project) => [project.project_id, project]));
@@ -368,8 +416,8 @@ export default function ResearchWorkspaces({ section, projects, monitorProjects,
     }));
   }, [monitorProjects, projects]);
 
-  if (section === "replay") return <ReplayWorkspace projects={mappedProjects} projectFilter={projectFilter} searchQuery={searchQuery} reportState={reportState} onRetryReports={onRetryReports} />;
-  if (section === "analytics") return <AnalyticsWorkspace projects={mappedProjects} projectFilter={projectFilter} searchQuery={searchQuery} />;
+  if (section === "replay") return <ReplayWorkspace projects={mappedProjects} projectFilter={projectFilter} searchQuery={searchQuery} reportState={reportState} onRetryReports={onRetryReports} onOpenMarketData={onOpenMarketData} />;
+  if (section === "analytics") return <AnalyticsWorkspace projects={mappedProjects} projectFilter={projectFilter} searchQuery={searchQuery} onOpenMarketData={onOpenMarketData} />;
   if (section === "journal") return <JournalWorkspace projects={mappedProjects} projectFilter={projectFilter} searchQuery={searchQuery} />;
-  return <ReportsWorkspace state={reportState} projectFilter={projectFilter} searchQuery={searchQuery} onRetry={onRetryReports} />;
+  return <ReportsWorkspace state={reportState} projectFilter={projectFilter} searchQuery={searchQuery} displayTimeZone={displayTimeZone} onRetry={onRetryReports} />;
 }

@@ -1,0 +1,15 @@
+{
+  "mission_id": "QO-FW001",
+  "title": "Quant Observatory Full Web V1",
+  "dependencies": [
+    "QO-M060",
+    "QO-M070"
+  ],
+  "initial_status": "PLANNED",
+  "approval": "OWNER_INSTRUCTION_REFERENCE",
+  "campaign_id": "QO-FULL-WEB-COMPLETION-001",
+  "owner_instruction_reference": "codex-attachment:0754a8f4-dcfb-4185-b252-9cb8f79e9d35",
+  "objective": "Complete the locally operated Quant Observatory Full Web V1 using accepted evidence and functionality.",
+  "prohibited": "No source trading repository access or edits, new source adapter, collector, live or paper orders, credentials, protected data, deployment, or publishing.",
+  "source_head_at_start": "4800af1e8e6070a93139b888a4a8f583c1e1c346"
+}

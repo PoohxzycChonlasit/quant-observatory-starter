@@ -29,6 +29,7 @@ export const REPORT_DOCUMENTS = Object.freeze([
   Object.freeze({ id: "QO-M050", category: "mission", title: "Incidents, Diagnostics & AI Mission Monitoring", path: "missions/QO-M050/MISSION_REPORT.md", requireDeclaredStatus: true }),
   Object.freeze({ id: "QO-M060", category: "mission", title: "Verified Replay & Backtest Integration", path: "missions/QO-M060/MISSION_REPORT.md", requireDeclaredStatus: true }),
   Object.freeze({ id: "QO-M070", category: "mission", title: "Monitoring Core Acceptance", path: "missions/QO-M070/MISSION_REPORT.md", requireDeclaredStatus: true }),
+  Object.freeze({ id: "QO-FW001", category: "mission", title: "Quant Observatory Full Web V1", path: "missions/QO-FW001/MISSION_REPORT.md", requireDeclaredStatus: true }),
   Object.freeze({ id: "m070-core-acceptance", category: "project", title: "QO-M070 Core Acceptance", path: "missions/QO-M070/MONITORING_CORE_ACCEPTANCE.md", requireDeclaredStatus: false }),
   Object.freeze({ id: "m070-ux-ui", category: "project", title: "QO-M070 UX/UI Verification", path: "missions/QO-M070/UX_UI_VERIFICATION.md", requireDeclaredStatus: false }),
   Object.freeze({ id: "m070-performance", category: "project", title: "QO-M070 Performance Benchmark", path: "missions/QO-M070/PERFORMANCE_BENCHMARK.md", requireDeclaredStatus: false }),

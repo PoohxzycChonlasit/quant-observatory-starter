@@ -3,32 +3,32 @@
 ## Analytics
 
 - `qo.analytics-workspace.v1` represents current data eligibility, not engine performance.
-- Until a source supplies a validated run/metric record, workspace status stays `UNKNOWN`; `metrics`, `series`, and cross-project `comparisons` are empty arrays.
+- Until a source supplies a validated run/metric record, workspace status stays `UNKNOWN`; metrics, series, and cross-project comparisons remain empty.
 - A verified governance document or schema contract is not a metric source. No zero PnL, return, drawdown, win rate, sample count, or synthetic series is produced.
-- Project source status from the Global Monitor remains separate from analytics eligibility.
+- Public candle calculations are shown in Market Data and are not combined with engine metrics.
 
 ## Trade Journal
 
 - `qo.journal-workspace.v1` has `record_state: EMPTY` and `rows: []` until eligible source event instances are approved and ingested.
-- `EMPTY` describes the Observatory's journal records only. It does not claim that an engine had no trades or events.
-- A source schema defines a possible record shape; it is not a trade/event instance.
+- `EMPTY` describes Observatory journal records only; it does not claim an engine had no trades or events.
+- A source schema defines a possible record shape; it is not an event instance.
 
-## Local report index
+## Fixed local report index
 
-- `qo.report-index.v1` reads exactly these local Observatory files: `missions/QO-M000/MISSION_REPORT.md`, `missions/QO-M010/MISSION_REPORT.md`, `missions/QO-M020/MISSION_REPORT.md`, `missions/QO-M030/MISSION_REPORT.md`, `missions/QO-M040/MISSION_REPORT.md`, `missions/QO-M050/MISSION_REPORT.md`, `docs/PROJECT_STATUS.md`, and `docs/INTEGRATION_MATRIX.md`.
-- The API accepts report IDs from this fixed list. It never accepts a caller-selected path. The download hook returns Markdown bytes for one allowlisted ID only and requires the SHA-256 shown by the selected index record.
-- The adapter rejects symlinks/path escapes, empty or oversized files, invalid UTF-8, malformed mission status, and files that change while being captured. SHA-256 is computed over the exact captured bytes. The index returns only metadata, not raw report contents.
-- `source_validation_status: VERIFIED` means the fixed local path and captured file bytes passed the file checks. `declared_status` is parsed from the mission report and describes what that document claims; it is not independent proof that the report's claims are true.
-- `checked_at_utc` is the Observatory's local file-check time. `source_timestamp_utc` is `null`; a file check time is not a source event or report verification time.
-- Missing files are `UNKNOWN`; unsafe or malformed files are `BLOCKED`; unexpected read failures are `ERROR`. The UI keeps those states distinct from the mission report's declared status.
-- M040 and M050 are explicit mission entries in the fixed registry. Their declared status is parsed from the Markdown report and remains a document claim separate from byte-integrity validation.
-- Download re-captures the allowlisted file and compares its digest with the caller's indexed digest. A changed file returns `409 REPORT_CHANGED`; this prevents a stale inspector from labeling a different file as the indexed bytes.
-- The adapter checks fixed paths, symlinks, canonical paths, file size, and file metadata before and after capture. These checks detect ordinary changes; a hostile concurrent replacement of a path ancestor is not atomically excluded on the local filesystem.
+- `qo.report-index.v1` reads a fixed list of 18 Observatory-local Markdown documents: mission reports for QO-M000–QO-M070 and QO-FW001; five QO-M070 acceptance documents; two QO-M060 replay documents; and `docs/PROJECT_STATUS.md` plus `docs/INTEGRATION_MATRIX.md`.
+- Each record's ID, category, title, and relative path come from the compiled allowlist. Requests never select a filesystem path or source repository.
+- The adapter rejects symlinks/path escapes, empty or oversized files, invalid UTF-8, malformed mission status, and files that change while captured. The SHA-256 covers the exact captured bytes. The index returns metadata, not document contents.
+- `source_validation_status: VERIFIED` means the fixed local path and captured bytes passed file checks. `declared_status` is parsed from the report and is a document claim, not independent proof of its contents.
+- `checked_at_utc` is the Observatory's local file-check time. `source_timestamp_utc` remains null; file check time is not a report source or verification time.
+- Missing files are `UNKNOWN`; unsafe or malformed files are `BLOCKED`; unexpected read failures are `ERROR`. The UI keeps these states separate from a report's declared status.
+- The global project selector does not filter these files: no fixed report record has verified per-engine ownership. The Reports workspace instead filters by document category and file availability.
+- The current mission record QO-FW001 is included in this local index. Its report status is shown as a report declaration, separately from missionctl runtime or receipt metadata.
 
 ## API
 
-- `GET /api/reporting-workspace` returns the validated report index with `Cache-Control: no-store`.
-- `GET /api/reporting-workspace?download=<fixed-report-id>&sha256=<indexed-sha256>` returns the matching Markdown file with `Content-Disposition: attachment`, a digest ETag, and `X-Content-Type-Options: nosniff`. A missing/invalid digest is rejected; a stale digest receives `409`.
-- Other HTTP methods are unsupported. Query parameters cannot select a filesystem path or source repository.
+- `GET /api/reporting-workspace` returns the validated metadata index with `Cache-Control: no-store`.
+- `GET /api/reporting-workspace?preview=<fixed-id>&sha256=<indexed-sha256>` returns the matching captured Markdown as `text/plain; charset=utf-8`, with `nosniff` and no-store headers. The UI renders it as escaped text in a `<pre>` block.
+- `GET /api/reporting-workspace?download=<fixed-id>&sha256=<indexed-sha256>` returns a Markdown attachment and digest ETag. Both preview and download re-read the fixed allowlisted ID and compare its bytes to the displayed SHA-256. A changed file returns `409 REPORT_CHANGED`.
+- Missing or malformed digests are rejected. Other HTTP methods are unsupported. Query parameters cannot choose a path.
 
-This contract does not authorize reading original trading repositories, runtime feeds, market data, orders, fills, credentials, protected outcomes, or restricted datasets. Analytics and journal stay empty/unknown until a separate approved source contract makes eligible data available.
+This contract does not authorize reading original trading repositories, runtime feeds, engine outcomes, orders, fills, credentials, protected outcomes, or restricted datasets. Engine analytics and journal remain empty/unknown until a separate approved source contract supplies eligible records.

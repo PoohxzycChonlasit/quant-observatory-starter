@@ -19,6 +19,23 @@ export const LOCKED_PALETTES = Object.freeze({
 });
 
 const COLOR_PATTERN = /^#[\da-f]{6}$/i;
+export const DISPLAY_DENSITIES = Object.freeze(["comfortable", "compact"]);
+export const DISPLAY_TIME_ZONES = Object.freeze(["UTC", "Asia/Bangkok", "Europe/London", "America/New_York"]);
+export const DEFAULT_DISPLAY_PREFERENCES = Object.freeze({ density: "comfortable", timeZone: "UTC" });
+
+/** @param {string | null | undefined} serialized @returns {{ density: "comfortable" | "compact", timeZone: "UTC" | "Asia/Bangkok" | "Europe/London" | "America/New_York" }} */
+export function parseDisplayPreferences(serialized) {
+  try {
+    const saved = typeof serialized === "string" ? JSON.parse(serialized) : null;
+    if (!saved || typeof saved !== "object" || Array.isArray(saved)) return { ...DEFAULT_DISPLAY_PREFERENCES };
+    return {
+      density: DISPLAY_DENSITIES.includes(saved.density) ? saved.density : DEFAULT_DISPLAY_PREFERENCES.density,
+      timeZone: DISPLAY_TIME_ZONES.includes(saved.timeZone) ? saved.timeZone : DEFAULT_DISPLAY_PREFERENCES.timeZone,
+    };
+  } catch {
+    return { ...DEFAULT_DISPLAY_PREFERENCES };
+  }
+}
 
 /** @param {unknown} value @returns {ThemeMode} */
 export function resolveTheme(value) {

@@ -8,7 +8,7 @@ import { readMissionCenterSnapshotAtRoot, MissionCenterAdapterError } from "../s
 import { validateMissionCenterSnapshot, MissionCenterContractError } from "../src/lib/mission-center-contract.js";
 
 const CHECKED_AT = "2026-10-16T05:00:00.000Z";
-const MISSION_IDS = ["QO-M000", "QO-M010", "QO-M020", "QO-M030", "QO-M040", "QO-M050", "QO-M060", "QO-M070"];
+const MISSION_IDS = ["QO-M000", "QO-M010", "QO-M020", "QO-M030", "QO-M040", "QO-M050", "QO-M060", "QO-M070", "QO-FW001"];
 
 async function writeJson(path, value) {
   await mkdir(dirname(path), { recursive: true });
@@ -19,7 +19,7 @@ async function createFixture(t, runtimeState = undefined) {
   const root = await mkdtemp(join(tmpdir(), "qo-mission-fixture-"));
   t.after(async () => rm(root, { recursive: true, force: true }));
   const projectRoot = new URL("..", import.meta.url);
-  for (const campaignName of ["diagnostics.json", "foundation.json", "replay-research.json", "core-acceptance.json"]) {
+  for (const campaignName of ["diagnostics.json", "foundation.json", "replay-research.json", "core-acceptance.json", "full-web-completion.json"]) {
     const source = await readFile(new URL(`campaigns/${campaignName}`, projectRoot), "utf8");
     await writeJson(join(root, "campaigns", campaignName), JSON.parse(source));
   }
@@ -27,6 +27,7 @@ async function createFixture(t, runtimeState = undefined) {
     const source = await readFile(new URL(`missions/${missionId}/mission.json`, projectRoot), "utf8");
     await writeJson(join(root, "missions", missionId, "mission.json"), JSON.parse(source));
   }
+  await writeFile(join(root, "missions", "QO-FW001", "MISSION_REPORT.md"), "# Full Web V1\n\nStatus: **PARTIAL**\n\nFixture report only.\n", "utf8");
   if (runtimeState !== undefined) await writeJson(join(root, ".harness_runtime", "mission_state.json"), runtimeState);
   return root;
 }
@@ -51,21 +52,25 @@ function runtimeFixture() {
   };
 }
 
-test("mission center exposes fixed Replay Research scope and unknown when runtime metadata is absent", async (t) => {
+test("mission center exposes the attached Full Web task scope and unknown when runtime metadata is absent", async (t) => {
   const root = await createFixture(t);
   const snapshot = await readMissionCenterSnapshotAtRoot(root, CHECKED_AT);
-  assert.equal(snapshot.schema_version, "qo.mission-center.v1");
+  assert.equal(snapshot.schema_version, "qo.mission-center.v2");
   assert.equal(snapshot.checked_at_utc, CHECKED_AT);
-  assert.equal(snapshot.campaign.campaign_id, "QO-REPLAY-RESEARCH-001");
+  assert.equal(snapshot.campaign.campaign_id, "QO-FULL-WEB-COMPLETION-001");
   assert.equal(snapshot.campaign.owner_authorized, false);
-  assert.deepEqual(snapshot.campaign.mission_ids, ["QO-M060"]);
+  assert.deepEqual(snapshot.campaign.mission_ids, ["QO-FW001"]);
   assert.equal(snapshot.runtime_state.availability, "UNKNOWN");
-  assert.equal(snapshot.missions.length, 8);
+  assert.equal(snapshot.missions.length, 9);
   assert.equal(snapshot.missions[6].state, "PLANNED");
   assert.equal(snapshot.missions[6].state_source, "MISSION_DECLARED_DEFAULT");
   assert.equal(snapshot.missions[6].authorization_status, "NOT_RECORDED");
-  assert.equal(snapshot.next_mission.mission_id, "QO-M070");
-  assert.equal(snapshot.next_mission.readiness, "OUT_OF_SCOPE");
+  assert.equal(snapshot.missions[8].state, "PARTIAL");
+  assert.equal(snapshot.missions[8].state_source, "MISSION_REPORT_DECLARATION");
+  assert.equal(snapshot.missions[8].authorization_status, "INSTRUCTION_ATTACHED");
+  assert.equal(snapshot.missions[8].authorization_recorded_at_utc, null);
+  assert.equal(snapshot.next_mission.mission_id, "QO-FW001");
+  assert.equal(snapshot.next_mission.readiness, "IN_SCOPE");
 });
 
 test("mission center preserves history and labels new campaign identity without inferring agent execution", async (t) => {
@@ -118,7 +123,7 @@ test("mission center reflects the separately authorized M070 campaign and preser
   const snapshot = await readMissionCenterSnapshotAtRoot(root, CHECKED_AT);
   assert.equal(snapshot.campaign.campaign_id, "QO-CORE-ACCEPTANCE-001");
   assert.deepEqual(snapshot.campaign.mission_ids, ["QO-M070"]);
-  assert.equal(snapshot.missions.length, 8);
+  assert.equal(snapshot.missions.length, 9);
   assert.equal(snapshot.missions[6].state, "PARTIAL");
   assert.equal(snapshot.missions[7].state, "RUNNING");
   assert.equal(snapshot.missions[7].authorization_campaign_id, "QO-CORE-ACCEPTANCE-001");
@@ -191,6 +196,23 @@ test("mission center rejects a core acceptance manifest expanded beyond M070", a
     await writeJson(campaignPath, { ...validCampaign, ...mutation });
     await assert.rejects(() => readMissionCenterSnapshotAtRoot(root, CHECKED_AT), (error) => error instanceof MissionCenterAdapterError && error.code === "MISSION_CAMPAIGN_INVALID");
   }
+});
+
+test("mission center binds QO-FW001 to its fixed instruction reference and policy manifest", async (t) => {
+  const root = await createFixture(t);
+  const missionPath = join(root, "missions", "QO-FW001", "mission.json");
+  const mission = JSON.parse(await readFile(missionPath, "utf8"));
+  mission.owner_instruction_reference = "codex-attachment:unrelated";
+  await writeJson(missionPath, mission);
+  await assert.rejects(() => readMissionCenterSnapshotAtRoot(root, CHECKED_AT), (error) => error instanceof MissionCenterAdapterError && error.code === "MISSION_METADATA_INVALID");
+
+  const validMission = JSON.parse(await readFile(new URL("../missions/QO-FW001/mission.json", import.meta.url), "utf8"));
+  await writeJson(missionPath, validMission);
+  const campaignPath = join(root, "campaigns", "full-web-completion.json");
+  const campaign = JSON.parse(await readFile(campaignPath, "utf8"));
+  campaign.extra_authority = true;
+  await writeJson(campaignPath, campaign);
+  await assert.rejects(() => readMissionCenterSnapshotAtRoot(root, CHECKED_AT), (error) => error instanceof MissionCenterAdapterError && error.code === "MISSION_CAMPAIGN_INVALID");
 });
 
 test("mission center contract rejects fabricated runtime metrics and changed next-mission scope", async (t) => {

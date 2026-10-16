@@ -19,8 +19,8 @@ export function parseNavigationState(input) {
   const url = input instanceof URL ? input : new URL(input, "http://localhost");
   const requestedWorkspace = url.searchParams.get("workspace");
   const requestedProject = url.searchParams.get("project");
-  const section = WORKSPACES.has(requestedWorkspace) ? requestedWorkspace : DEFAULT_STATE.section;
-  const projectFilter = PROJECT_FILTERS.has(requestedProject) ? requestedProject : DEFAULT_STATE.projectFilter;
+  const section = typeof requestedWorkspace === "string" && WORKSPACES.has(requestedWorkspace) ? requestedWorkspace : DEFAULT_STATE.section;
+  const projectFilter = typeof requestedProject === "string" && PROJECT_FILTERS.has(requestedProject) ? requestedProject : DEFAULT_STATE.projectFilter;
   return {
     section,
     projectFilter,

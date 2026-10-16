@@ -20,15 +20,16 @@ function jsonError(code: string, status: number) {
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const downloads = url.searchParams.getAll("download");
+  const previews = url.searchParams.getAll("preview");
   const expectedDigests = url.searchParams.getAll("sha256");
-  if (downloads.length > 1 || expectedDigests.length > 1) return jsonError("REPORT_ID_NOT_ALLOWED", 404);
-  if (downloads.length === 0 && expectedDigests.length > 0) return jsonError("REPORT_HASH_INVALID", 400);
+  if (downloads.length > 1 || previews.length > 1 || (downloads.length > 0 && previews.length > 0)) return jsonError("REPORT_ID_NOT_ALLOWED", 404);
+  if (downloads.length + previews.length === 0 && expectedDigests.length > 0) return jsonError("REPORT_HASH_INVALID", 400);
 
-  if (downloads.length === 1) {
+  if (downloads.length + previews.length === 1) {
     if (expectedDigests.length !== 1 || !/^[0-9a-f]{64}$/.test(expectedDigests[0])) {
       return jsonError("REPORT_HASH_INVALID", 400);
     }
-    const document = getReportDocument(downloads[0]);
+    const document = getReportDocument(downloads[0] ?? previews[0]);
     if (!document) return jsonError("REPORT_ID_NOT_ALLOWED", 404);
     try {
       const result = await readAllowlistedReportDownload(document.id);
@@ -37,8 +38,8 @@ export async function GET(request: Request) {
         status: 200,
         headers: {
           ...responseHeaders,
-          "Content-Type": "text/markdown; charset=utf-8",
-          "Content-Disposition": `attachment; filename="${document.id.toLocaleLowerCase("en-US")}-report.md"`,
+          "Content-Type": previews.length === 1 ? "text/plain; charset=utf-8" : "text/markdown; charset=utf-8",
+          ...(previews.length === 1 ? {} : { "Content-Disposition": `attachment; filename="${document.id.toLocaleLowerCase("en-US")}-report.md"` }),
           "Content-Length": String(result.bytes.length),
           ETag: `"sha256-${result.metadata.source_sha256}"`,
         },

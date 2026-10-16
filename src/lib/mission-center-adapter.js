@@ -3,6 +3,7 @@ import { lstat, open, realpath } from "node:fs/promises";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MISSION_CENTER_SCHEMA, TRACKED_MISSION_IDS, validateMissionCenterSnapshot } from "./mission-center-contract.js";
+import { readReportingIndexAtRoot } from "./reporting-adapter.js";
 
 const FIXED_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const MAX_FILE_BYTES = 512 * 1024;
@@ -11,9 +12,14 @@ const DEFAULT_CAMPAIGN_ID = "QO-FOUNDATION-001";
 const DIAGNOSTICS_CAMPAIGN_ID = "QO-DIAGNOSTICS-001";
 const REPLAY_CAMPAIGN_ID = "QO-REPLAY-RESEARCH-001";
 const CORE_ACCEPTANCE_CAMPAIGN_ID = "QO-CORE-ACCEPTANCE-001";
-const CAMPAIGN_IDS = [DEFAULT_CAMPAIGN_ID, DIAGNOSTICS_CAMPAIGN_ID, REPLAY_CAMPAIGN_ID, CORE_ACCEPTANCE_CAMPAIGN_ID];
+const FULL_WEB_CAMPAIGN_ID = "QO-FULL-WEB-COMPLETION-001";
+const FULL_WEB_INSTRUCTION = "codex-attachment:0754a8f4-dcfb-4185-b252-9cb8f79e9d35";
+const CAMPAIGN_IDS = [DEFAULT_CAMPAIGN_ID, DIAGNOSTICS_CAMPAIGN_ID, REPLAY_CAMPAIGN_ID, CORE_ACCEPTANCE_CAMPAIGN_ID, FULL_WEB_CAMPAIGN_ID];
+const LEGACY_TRACKED_MISSION_IDS = TRACKED_MISSION_IDS.filter((id) => id !== "QO-FW001");
 const VALID_MISSION_STATES = new Set(["PLANNED", "READY", "RUNNING", "VERIFYING", "PASS", "PARTIAL", "BLOCKED", "FAIL", "CANCELLED"]);
-const MISSION_FILE_PATTERN = /^QO-M\d{3}$/;
+const MISSION_FILE_PATTERN = /^QO-(?:M\d{3}|FW\d{3})$/;
+const FULL_WEB_CAMPAIGN_KEYS = ["campaign_id", "name", "status", "owner_authorized", "authorization_receipt", "max_heavy_concurrency", "max_read_only_subagents", "allow_live_orders", "allow_source_engine_edits", "allow_protected_datasets", "allow_paper_promotion", "allow_public_deploy", "allow_replay_data_access", "stop_on_owner_gate", "missions"];
+const FULL_WEB_MISSION_KEYS = ["mission_id", "title", "dependencies", "initial_status", "approval", "campaign_id", "owner_instruction_reference", "objective", "prohibited", "source_head_at_start"];
 
 /** @typedef {{ text: string, bytes: Buffer, sha256: string }} FixedFile */
 
@@ -24,6 +30,13 @@ export class MissionCenterAdapterError extends Error {
     this.name = "MissionCenterAdapterError";
     this.code = code;
   }
+}
+
+/** @param {Record<string, unknown>} value @param {string[]} keys */
+function hasExactKeys(value, keys) {
+  const actual = Object.keys(value).sort();
+  const expected = [...keys].sort();
+  return actual.length === expected.length && actual.every((key, index) => key === expected[index]);
 }
 
 /** @param {Buffer} bytes */
@@ -156,6 +169,9 @@ function validateCampaign(value, campaignId) {
     throw new MissionCenterAdapterError("MISSION_CAMPAIGN_INVALID");
   }
   const campaign = /** @type {Record<string, any>} */ (value);
+  if (campaignId === FULL_WEB_CAMPAIGN_ID && !hasExactKeys(campaign, FULL_WEB_CAMPAIGN_KEYS)) {
+    throw new MissionCenterAdapterError("MISSION_CAMPAIGN_INVALID");
+  }
   if (campaign.campaign_id !== campaignId
     || campaign.status !== "PLANNED"
     || campaign.owner_authorized !== false
@@ -184,6 +200,14 @@ function validateCampaign(value, campaignId) {
       || campaign.stop_on_owner_gate !== true)) {
     throw new MissionCenterAdapterError("MISSION_CAMPAIGN_INVALID");
   }
+  if (campaignId === FULL_WEB_CAMPAIGN_ID
+    && (campaign.missions.length !== 1 || campaign.missions[0] !== "QO-FW001"
+      || campaign.authorization_receipt !== null
+      || campaign.max_read_only_subagents !== 2
+      || campaign.allow_replay_data_access !== false
+      || campaign.stop_on_owner_gate !== true)) {
+    throw new MissionCenterAdapterError("MISSION_CAMPAIGN_INVALID");
+  }
   return campaign;
 }
 
@@ -204,9 +228,16 @@ async function readMetadata(root, missionId) {
     || metadata.mission_id !== missionId
     || typeof metadata.title !== "string" || metadata.title.length > 160
     || metadata.initial_status !== "PLANNED"
-    || metadata.approval !== (["QO-M060", "QO-M070"].includes(missionId) ? "RECEIPT_RECORDED_SEPARATELY" : "NOT_GRANTED")
+    || metadata.approval !== (["QO-M060", "QO-M070"].includes(missionId) ? "RECEIPT_RECORDED_SEPARATELY" : missionId === "QO-FW001" ? "OWNER_INSTRUCTION_REFERENCE" : "NOT_GRANTED")
     || !Array.isArray(metadata.dependencies)
     || !metadata.dependencies.every(isMissionFileId)) {
+    throw new MissionCenterAdapterError("MISSION_METADATA_INVALID");
+  }
+  if (missionId === "QO-FW001"
+    && (!hasExactKeys(metadata, FULL_WEB_MISSION_KEYS)
+      || metadata.campaign_id !== FULL_WEB_CAMPAIGN_ID
+      || metadata.owner_instruction_reference !== FULL_WEB_INSTRUCTION
+      || metadata.source_head_at_start !== "4800af1e8e6070a93139b888a4a8f583c1e1c346")) {
     throw new MissionCenterAdapterError("MISSION_METADATA_INVALID");
   }
   return { metadata, sha256: file.sha256 };
@@ -219,8 +250,8 @@ function sanitizeCheckpointNote(note) {
   return note.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "");
 }
 
-/** @param {string} missionId @param {Record<string, any>} metadata @param {string} metadataSha @param {any} state @returns {Record<string, any>} */
-function parseMissionRecord(missionId, metadata, metadataSha, state) {
+/** @param {string} missionId @param {Record<string, any>} metadata @param {string} metadataSha @param {any} state @param {string | null} reportDeclaredStatus @returns {Record<string, any>} */
+function parseMissionRecord(missionId, metadata, metadataSha, state, reportDeclaredStatus = null) {
   const auth = state?.authorizations?.[missionId] ?? null;
   const record = state?.missions?.[missionId] ?? null;
   if (auth !== null && (typeof auth !== "object" || Array.isArray(auth)
@@ -252,6 +283,28 @@ function parseMissionRecord(missionId, metadata, metadataSha, state) {
     throw new MissionCenterAdapterError("MISSION_STATE_INVALID");
   }
   const checkpointNote = sanitizeCheckpointNote(checkpoint?.note);
+  if (missionId === "QO-FW001") {
+    if (auth !== null || record !== null) throw new MissionCenterAdapterError("MISSION_STATE_INVALID");
+    const reportStatus = typeof reportDeclaredStatus === "string" && ["PASS", "PARTIAL", "BLOCKED", "FAIL", "NOT_RUN"].includes(reportDeclaredStatus) ? reportDeclaredStatus : "UNKNOWN";
+    return {
+      mission_id: missionId,
+      title: metadata.title,
+      dependencies: metadata.dependencies,
+      state: reportStatus,
+      state_source: "MISSION_REPORT_DECLARATION",
+      campaign_id: FULL_WEB_CAMPAIGN_ID,
+      authorization_status: "INSTRUCTION_ATTACHED",
+      authorization_campaign_id: FULL_WEB_CAMPAIGN_ID,
+      authorization_recorded_at_utc: null,
+      started_at_utc: null,
+      completed_at_utc: null,
+      last_checkpoint_at_utc: null,
+      last_checkpoint_note: null,
+      metadata_sha256: metadataSha,
+      checkpoint_sha256: null,
+      report_id: missionId,
+    };
+  }
   const authorizationStatus = auth === null ? "NOT_RECORDED" : "RECORDED";
   const stateSource = record === null ? "MISSION_DECLARED_DEFAULT" : "MISSIONCTL_RUNTIME";
   return {
@@ -286,19 +339,22 @@ export async function readMissionCenterSnapshotAtRoot(repoRoot, checkedAt = new 
   if (!validCheckTime) {
     throw new MissionCenterAdapterError("MISSION_CHECK_TIME_INVALID");
   }
-  const [diagnosticsFile, foundationFile, replayFile, coreAcceptanceFile, runtimeFile] = await Promise.all([
+  const [diagnosticsFile, foundationFile, replayFile, coreAcceptanceFile, fullWebFile, runtimeFile] = await Promise.all([
     readFixedFile(repoRoot, "campaigns/diagnostics.json"),
     readFixedFile(repoRoot, "campaigns/foundation.json"),
     readFixedFile(repoRoot, "campaigns/replay-research.json"),
     readFixedFile(repoRoot, "campaigns/core-acceptance.json"),
+    readFixedFile(repoRoot, "campaigns/full-web-completion.json"),
     readFixedFile(repoRoot, ".harness_runtime/mission_state.json", { optional: true }),
   ]);
-  if (diagnosticsFile === null || foundationFile === null || replayFile === null || coreAcceptanceFile === null) throw new MissionCenterAdapterError("MISSION_CAMPAIGN_INVALID");
+  if (diagnosticsFile === null || foundationFile === null || replayFile === null || coreAcceptanceFile === null || fullWebFile === null) throw new MissionCenterAdapterError("MISSION_CAMPAIGN_INVALID");
   validateCampaign(parseJson(diagnosticsFile.text, "MISSION_CAMPAIGN_INVALID"), DIAGNOSTICS_CAMPAIGN_ID);
   const foundation = validateCampaign(parseJson(foundationFile.text, "MISSION_CAMPAIGN_INVALID"), DEFAULT_CAMPAIGN_ID);
   const replay = validateCampaign(parseJson(replayFile.text, "MISSION_CAMPAIGN_INVALID"), REPLAY_CAMPAIGN_ID);
   const coreAcceptance = validateCampaign(parseJson(coreAcceptanceFile.text, "MISSION_CAMPAIGN_INVALID"), CORE_ACCEPTANCE_CAMPAIGN_ID);
-  if (TRACKED_MISSION_IDS.some((id, index) => foundation.missions[index] !== id)) {
+  const fullWeb = validateCampaign(parseJson(fullWebFile.text, "MISSION_CAMPAIGN_INVALID"), FULL_WEB_CAMPAIGN_ID);
+  if (LEGACY_TRACKED_MISSION_IDS.some((id, index) => foundation.missions[index] !== id)
+    || foundation.missions.length !== LEGACY_TRACKED_MISSION_IDS.length) {
     throw new MissionCenterAdapterError("MISSION_CAMPAIGN_INVALID");
   }
   if (replay.missions.length !== 1 || replay.missions[0] !== "QO-M060") {
@@ -337,16 +393,20 @@ export async function readMissionCenterSnapshotAtRoot(repoRoot, checkedAt = new 
     };
   }
 
+  const reportIndex = await readReportingIndexAtRoot(repoRoot, checkedAt);
   const missions = await Promise.all(TRACKED_MISSION_IDS.map(async (missionId) => {
     const { metadata, sha256: metadataSha } = await readMetadata(repoRoot, missionId);
-    return parseMissionRecord(missionId, metadata, metadataSha, state);
+    const reportDeclaredStatus = reportIndex.reports.find((report) => report.id === missionId)?.declared_status ?? null;
+    return parseMissionRecord(missionId, metadata, metadataSha, state, reportDeclaredStatus);
   }));
   const currentMissionAuthorization = state?.authorizations?.["QO-M070"];
+  const currentReplayAuthorization = state?.authorizations?.["QO-M060"];
   const selectedCampaign = currentMissionAuthorization?.campaign_id === CORE_ACCEPTANCE_CAMPAIGN_ID
     ? coreAcceptance
-    : replay;
-  const selectedCampaignFile = selectedCampaign === coreAcceptance ? coreAcceptanceFile : replayFile;
+    : currentReplayAuthorization?.campaign_id === REPLAY_CAMPAIGN_ID ? replay : fullWeb;
+  const selectedCampaignFile = selectedCampaign === coreAcceptance ? coreAcceptanceFile : selectedCampaign === replay ? replayFile : fullWebFile;
   const m070InScope = selectedCampaign === coreAcceptance;
+  const fullWebInScope = selectedCampaign === fullWeb;
   const snapshot = {
     schema_version: MISSION_CENTER_SCHEMA,
     checked_at_utc: checkedAt,
@@ -361,10 +421,10 @@ export async function readMissionCenterSnapshotAtRoot(repoRoot, checkedAt = new 
     runtime_state: runtimeState,
     missions,
     next_mission: {
-      mission_id: "QO-M070",
-      readiness: m070InScope ? "IN_SCOPE" : "OUT_OF_SCOPE",
-      authorization_status: m070InScope ? "RECORDED" : "NOT_AUTHORIZED_BY_CURRENT_RECEIPT",
-      reason_code: m070InScope ? "OWNER_RECEIPT_RECORDED" : "CURRENT_CAMPAIGN_SCOPE_ENDS_AT_QO-M060",
+      mission_id: fullWebInScope ? "QO-FW001" : "QO-M070",
+      readiness: m070InScope || fullWebInScope ? "IN_SCOPE" : "OUT_OF_SCOPE",
+      authorization_status: m070InScope ? "RECORDED" : fullWebInScope ? "INSTRUCTION_ATTACHED" : "NOT_AUTHORIZED_BY_CURRENT_RECEIPT",
+      reason_code: m070InScope ? "OWNER_RECEIPT_RECORDED" : fullWebInScope ? "OWNER_INSTRUCTION_REFERENCE_RECORDED" : "CURRENT_CAMPAIGN_SCOPE_ENDS_AT_QO-M060",
     },
   };
   try {

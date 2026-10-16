@@ -2,7 +2,7 @@
 
 ## Audit basis and status meanings
 
-Audit date: 2026-10-16. Repository evidence is current at local HEAD `4800af1e8e6070a93139b888a4a8f583c1e1c346`; source-engine facts reuse the accepted snapshot in `docs/INTEGRATION_MATRIX.md` and were not refreshed during this audit. QO-M070 reports automated checks and owner/browser observations for its scope. QO-UX001 reports completed engineering checks but leaves its browser review pending; the current campaign owner instruction separately accepts the Market Data visual direction, not every new interaction or page.
+Audit date: 2026-10-16. The initial inventory below records evidence at pre-work HEAD `4800af1e8e6070a93139b888a4a8f583c1e1c346`; its “initial status” column is the audit baseline, not the final disposition. The final reconciliation below supersedes the initial implementation/status fields. Source-engine facts reuse the accepted snapshot in `docs/INTEGRATION_MATRIX.md` and were not refreshed during this mission. QO-M070 reports checks and browser observations for its scope. QO-UX001's browser review remains pending; the current campaign owner instruction accepts the Market Data visual direction, not every new interaction or page.
 
 - `COMPLETE_VERIFIED`: the bounded, currently authorized behavior is implemented with recorded test or direct evidence. This can include a truthful empty/source-blocked state; it does not imply source availability.
 - `IMPLEMENTED_UNVERIFIED`: code is present but material verification or owner visual observation is pending.
@@ -31,7 +31,7 @@ Acceptance weights are tied to the criterion's effect: `3` = truth/security/safe
 
 ## Weighted acceptance criteria
 
-| ID | Feature | Acceptance criterion | Weight | Initial status |
+| ID | Feature | Acceptance criterion | Weight | Status at audit baseline |
 |---|---|---|---:|---|
 | AUDIT-01 | Product audit | All ten workspaces, navigation, APIs, controls, contracts and test inventory are enumerated with evidence. | 2 | SATISFIED |
 | AUDIT-02 | Source audit | Existing source scopes, truth states and source-dependent blockers are recorded without opening engine repositories. | 3 | SATISFIED |
@@ -91,3 +91,41 @@ Acceptance weights are tied to the criterion's effect: `3` = truth/security/safe
 - Independent read-only audits: workspace audit and source/safety audit returned to the primary integrator. Both were confined to this repository and made no changes.
 - `docs/contracts/REPORTING_WORKSPACE_V1.md` and `docs/contracts/MISSION_CENTER_V1.md` were found stale relative to the current code registry. Their drift will be corrected when the corresponding implementation is updated.
 - Residual races remain as previously accepted: Futures Git metadata/index race and non-atomic local parent-path replacement races for mission/report files. No stress or mutation test is authorized or planned.
+
+## Final implementation and verification reconciliation — 2026-10-16
+
+The feature rows above remain the pre-work audit. This reconciliation is the current state after implementation and closeout. `COMPLETE_VERIFIED` applies only to the stated local behavior and evidence; it does not imply a live engine feed or Full Web acceptance.
+
+| Feature / workspace | Final disposition | Current evidence and remaining limit |
+|---|---|---|
+| Application shell and navigation | IMPLEMENTED_UNVERIFIED | Fixed URL state and navigation model tests pass. Browser/back-forward interaction and new shell rendering remain unobserved. |
+| Overview | COMPLETE_VERIFIED on accepted baseline | Three configured projects and separate evidence fields remain covered by accepted M070 evidence; QO-FW001 adds evidence/report paths. No QO-FW001 source refresh or production Global Monitor call was made. |
+| Trading / Research Terminal | IMPLEMENTED_UNVERIFIED | Reuses historical Market Data with explicit no-live/no-order labels; no visual interaction check. |
+| Replay & Backtest | COMPLETE_VERIFIED for truthful source-blocked state; strategy data BLOCKED_SOURCE | Production allowlists remain empty; source eligibility is UNKNOWN and controls remain disabled. Market-only link is implemented, but navigation is unobserved. |
+| Analytics | COMPLETE_VERIFIED for market calculations and UNKNOWN engine state; engine results BLOCKED_SOURCE | Existing causal market analytics and contract tests remain unchanged. No eligible engine performance records exist. |
+| Trade Journal | COMPLETE_VERIFIED for honest empty state; trade events BLOCKED_SOURCE | Empty Observatory records do not mean no engine trades. No eligible event source exists. |
+| Incident Center | IMPLEMENTED_UNVERIFIED | Severity/project/state/source filtering and local acknowledgment are implemented; combined rendered behavior is not browser-verified. |
+| AI Missions | IMPLEMENTED_UNVERIFIED | QO-FW001 has fixed metadata and report-declared status; final API smoke validates it. No live agent execution is asserted. Existing historical receipt controls which campaign banner is selected. |
+| Reports | IMPLEMENTED_UNVERIFIED | Fixed-ID SHA-bound preview/download and local filters are implemented; API paths are smoked, but report selection/preview UI is unobserved. Project ownership remains not applicable where records lack verified engine ownership. |
+| Market Data | COMPLETE_VERIFIED for source/data contracts and causal model; visual interaction UNVERIFIED | Accepted 864 source candles and digests are preserved and tested. QO-FW001 did not change the canonical dataset. |
+| Settings | IMPLEMENTED_UNVERIFIED | Local theme/palette/density/timezone preferences, reset, and timestamp formatter have automated coverage. Visual persistence-through-reload is not browser-verified. |
+| Local launch and runtime identity | COMPLETE_VERIFIED for local candidate startup | Isolated production output, exclusive runner lock, loopback listener, occupied-port refusal, and runtime/manifest/Next `BUILD_ID` binding are verified on the local candidate. Existing port 3002 remains untouched. |
+
+### Final weighted criterion disposition
+
+The 37 enumerated acceptance criteria retain their preassigned weights (total **95**). Only `SATISFIED` rows count toward the verified weight; `UNVERIFIED` and source-blocked capabilities are not credited as complete.
+
+| Final status | Criterion IDs | Weight |
+|---|---|---:|
+| SATISFIED | AUDIT-01, AUDIT-02, AUDIT-03, AUDIT-04, OVERVIEW-01, TERMINAL-02, REPLAY-01, ANALYTICS-01, ANALYTICS-02, JOURNAL-01, MISSIONS-01, MISSIONS-02, REPORTS-01, MARKET-01, SETTINGS-01, SETTINGS-02, RELIABILITY-01, RELIABILITY-02, REGRESSION-01, REGRESSION-02, RELEASE-01 | 58 |
+| UNVERIFIED | SHELL-01, SHELL-02, SHELL-03, OVERVIEW-02, TERMINAL-01, REPLAY-02, INCIDENT-01, INCIDENT-02, REPORTS-02, MARKET-02, WORKFLOW-01, WORKFLOW-02, WORKFLOW-03, WORKFLOW-04, WORKFLOW-05, WORKFLOW-06 | 37 |
+| **Total** | **37 criteria** | **95** |
+
+Verified weighted acceptance is **58/95 (61.1%)**. This is a weighted criterion calculation, not a visual-progress estimate; all eight browser E2E workflows and the remaining unobserved interactions stay uncredited. Source-blocked engine functions are separately identified above and are not presented as available.
+
+### Release and stop boundary
+
+- Eight requested cross-workspace workflows are inventoried in `E2E_WORKFLOW_MATRIX.md`; **0/8 have a browser-observed end-to-end PASS** under the explicit browser-denial rule.
+- Exact commands, local API smoke, commits, and source/build identity are recorded in `AUTOMATED_TEST_REPORT.md` and `MISSION_REPORT.md` after final verification.
+- `OWNER_FINAL_ACCEPTANCE.md` is the single visual handoff. No screenshot is claimed or attached.
+- QO-M060 remains `PARTIAL`; no source adapter, trading repository access, collector, order, protected data, deployment, publication, or later mission is authorized by QO-FW001.
