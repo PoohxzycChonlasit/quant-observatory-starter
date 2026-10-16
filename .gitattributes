@@ -3,3 +3,6 @@
 *.jpg binary
 *.jpeg binary
 *.webp binary
+missions/QO-MD002/data/raw/*.CHECKSUM -text
+missions/QO-PD001/data/raw/*.CHECKSUM -text
+src/data/public-market/btcusdt-5m-2026-09-30--2026-10-02.json text eol=lf

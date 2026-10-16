@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import candleDocument from "../src/data/public-market/btcusdt-5m-2026-10-01.json" with { type: "json" };
+import multidayDocument from "../src/data/public-market/btcusdt-5m-2026-09-30--2026-10-02.json" with { type: "json" };
 import { createPublicMarketFrame, validatePublicMarketDataset } from "../src/lib/public-market-contract.js";
 import { calculateMarketAnalytics, MARKET_ANALYTICS_PERIODS, MARKET_ANALYTICS_VERSION, MarketAnalyticsError } from "../src/lib/market-analytics.js";
 
@@ -181,4 +182,77 @@ test("the source market document is not mutated by analytics derivation", () => 
   assert.equal(candleDocument.candles[0].close, sourceClose);
   assert.equal(candleDocument.candles[0].volume, sourceVolume);
   assert.equal(Object.hasOwn(candleDocument.candles[0], "sma_10"), false);
+});
+
+test("continuous source intervals across UTC midnight retain all analytics windows", () => {
+  const candles = multidayDocument.candles;
+  const result = calculateMarketAnalytics(candles);
+  const beforeMidnight = result[287];
+  const afterMidnight = result[288];
+  assert.equal(candles[288].start_utc, "2026-10-01T00:00:00.000Z");
+  assert.equal(candles[288].source_open_time_ms - candles[287].source_open_time_ms, intervalMs);
+  assert.equal(afterMidnight.gap_before, false);
+  assert.equal(afterMidnight.contiguous_candle_count, 289);
+  assert.equal(afterMidnight.close_to_close_change, candles[288].close - candles[287].close);
+  assert.equal(afterMidnight.simple_return, (candles[288].close / candles[287].close) - 1);
+
+  const closeMean = (period) => candles.slice(289 - period, 289).reduce((sum, candle) => sum + candle.close / period, 0);
+  const volumeMean = candles.slice(269, 289).reduce((sum, candle) => sum + candle.volume / 20, 0);
+  const ema10 = (2 / 11) * candles[288].close + (9 / 11) * beforeMidnight.ema_10;
+  const ema20 = (2 / 21) * candles[288].close + (19 / 21) * beforeMidnight.ema_20;
+  const squaredReturns = candles.slice(269, 289).reduce((sum, candle, offset) => {
+    const previous = candles[268 + offset];
+    const logReturn = Math.log(candle.close) - Math.log(previous.close);
+    return sum + (logReturn ** 2);
+  }, 0);
+
+  assert.equal(afterMidnight.sma_10, closeMean(10));
+  assert.equal(afterMidnight.sma_20, closeMean(20));
+  assert.ok(Math.abs(afterMidnight.ema_10 - ema10) < 1e-10);
+  assert.ok(Math.abs(afterMidnight.ema_20 - ema20) < 1e-10);
+  assert.equal(afterMidnight.average_base_volume_20, volumeMean);
+  assert.ok(Math.abs(afterMidnight.realized_volatility_20 - Math.sqrt(squaredReturns)) < 1e-12);
+});
+
+test("a missing five-minute interval at UTC midnight resets rolling history", () => {
+  const midnight = Date.UTC(2026, 9, 1);
+  const aroundMidnight = [
+    midnight - (2 * intervalMs),
+    midnight - intervalMs,
+    midnight + intervalMs,
+    midnight + (2 * intervalMs),
+  ].map((source_open_time_ms, index) => ({
+    source_open_time_ms,
+    open: 100 + index,
+    high: 101 + index,
+    low: 99 + index,
+    close: 100 + index,
+    volume: index + 1,
+  }));
+  const result = calculateMarketAnalytics(aroundMidnight);
+
+  assert.equal(result[2].gap_before, true);
+  assert.equal(result[2].contiguous_candle_count, 1);
+  assert.equal(result[2].close_to_close_change, null);
+  assert.equal(result[2].simple_return, null);
+  assert.equal(result[2].sma_10, null);
+  assert.equal(result[2].ema_10, null);
+  assert.equal(result[2].realized_volatility_20, null);
+  assert.equal(result[2].average_base_volume_20, null);
+  assert.equal(result[3].gap_before, false);
+  assert.equal(result[3].simple_return, aroundMidnight[3].close / aroundMidnight[2].close - 1);
+});
+
+test("three-day cursor analytics cannot see values after the selected boundary", () => {
+  const cursorIndex = 288;
+  const prefix = multidayDocument.candles.slice(0, cursorIndex + 1);
+  const baseline = calculateMarketAnalytics(prefix);
+  const laterChanged = multidayDocument.candles.map((candle, index) => index > cursorIndex
+    ? { ...candle, close: candle.close * 1.5, high: candle.high * 1.5, volume: candle.volume * 10 }
+    : candle);
+  const afterFutureMutation = calculateMarketAnalytics(laterChanged.slice(0, cursorIndex + 1));
+
+  assert.deepEqual(afterFutureMutation, baseline);
+  assert.equal(baseline.length, cursorIndex + 1);
+  assert.equal(baseline.at(-1).source_open_time_ms, multidayDocument.candles[cursorIndex].source_open_time_ms);
 });

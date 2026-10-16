@@ -1,0 +1,78 @@
+{
+  "mission": "QO-MD002",
+  "acquisition_host_allowlist": [
+    "data.binance.vision"
+  ],
+  "redirects_followed": false,
+  "retry_limit": 2,
+  "max_archive_bytes": 5242880,
+  "max_checksum_bytes": 4096,
+  "timeout_seconds_per_request": 10,
+  "max_total_seconds_per_request": 30,
+  "results": [
+    {
+      "date_utc": "2026-09-30",
+      "kind": "archive",
+      "filename": "BTCUSDT-5m-2026-09-30.zip",
+      "url": "https://data.binance.vision/data/futures/um/daily/klines/BTCUSDT/5m/BTCUSDT-5m-2026-09-30.zip",
+      "status": "HTTP_200",
+      "attempt_count": 1,
+      "redirects_followed": false,
+      "effective_url": "https://data.binance.vision/data/futures/um/daily/klines/BTCUSDT/5m/BTCUSDT-5m-2026-09-30.zip",
+      "content_length_header": "13729",
+      "received_bytes": 13729,
+      "last_modified": "Thu, 01 Oct 2026 09:37:24 GMT",
+      "http_date": "Fri, 16 Oct 2026 12:11:38 GMT",
+      "etag": "\"d82618e790989c07eca28eb4f790d18c\"",
+      "captured_at_utc": "2026-10-16T12:11:38.767Z"
+    },
+    {
+      "date_utc": "2026-09-30",
+      "kind": "checksum",
+      "filename": "BTCUSDT-5m-2026-09-30.zip.CHECKSUM",
+      "url": "https://data.binance.vision/data/futures/um/daily/klines/BTCUSDT/5m/BTCUSDT-5m-2026-09-30.zip.CHECKSUM",
+      "status": "HTTP_200",
+      "attempt_count": 1,
+      "redirects_followed": false,
+      "effective_url": "https://data.binance.vision/data/futures/um/daily/klines/BTCUSDT/5m/BTCUSDT-5m-2026-09-30.zip.CHECKSUM",
+      "content_length_header": "92",
+      "received_bytes": 92,
+      "last_modified": "Thu, 01 Oct 2026 09:37:24 GMT",
+      "http_date": "Fri, 16 Oct 2026 12:11:38 GMT",
+      "etag": "\"f43bb693b923c3ca6961606c8f89ccb4\"",
+      "captured_at_utc": "2026-10-16T12:11:38.903Z"
+    },
+    {
+      "date_utc": "2026-10-02",
+      "kind": "archive",
+      "filename": "BTCUSDT-5m-2026-10-02.zip",
+      "url": "https://data.binance.vision/data/futures/um/daily/klines/BTCUSDT/5m/BTCUSDT-5m-2026-10-02.zip",
+      "status": "HTTP_200",
+      "attempt_count": 1,
+      "redirects_followed": false,
+      "effective_url": "https://data.binance.vision/data/futures/um/daily/klines/BTCUSDT/5m/BTCUSDT-5m-2026-10-02.zip",
+      "content_length_header": "14036",
+      "received_bytes": 14036,
+      "last_modified": "Sat, 03 Oct 2026 08:50:51 GMT",
+      "http_date": "Fri, 16 Oct 2026 12:11:39 GMT",
+      "etag": "\"4470ee3ea3fc955bfcbbc57fd634a465\"",
+      "captured_at_utc": "2026-10-16T12:11:39.046Z"
+    },
+    {
+      "date_utc": "2026-10-02",
+      "kind": "checksum",
+      "filename": "BTCUSDT-5m-2026-10-02.zip.CHECKSUM",
+      "url": "https://data.binance.vision/data/futures/um/daily/klines/BTCUSDT/5m/BTCUSDT-5m-2026-10-02.zip.CHECKSUM",
+      "status": "HTTP_200",
+      "attempt_count": 1,
+      "redirects_followed": false,
+      "effective_url": "https://data.binance.vision/data/futures/um/daily/klines/BTCUSDT/5m/BTCUSDT-5m-2026-10-02.zip.CHECKSUM",
+      "content_length_header": "92",
+      "received_bytes": 92,
+      "last_modified": "Sat, 03 Oct 2026 08:50:51 GMT",
+      "http_date": "Fri, 16 Oct 2026 12:11:40 GMT",
+      "etag": "\"2b44abc8541b8f84718bc463ede5aa99\"",
+      "captured_at_utc": "2026-10-16T12:11:39.187Z"
+    }
+  ]
+}
