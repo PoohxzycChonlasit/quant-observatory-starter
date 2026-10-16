@@ -15,6 +15,7 @@ import {
   validateGlobalMonitorResponse,
 } from "@/lib/global-monitor-contract.js";
 import { buildSourceInventoryExport } from "@/lib/source-inventory-export.js";
+import { parseNavigationState, serializeNavigationState } from "@/lib/navigation-state.js";
 import { validateReportIndex } from "@/lib/reporting-contract.js";
 import { validateMissionCenterSnapshot } from "@/lib/mission-center-contract.js";
 import { deriveIncidents } from "@/lib/diagnostics-model.js";
@@ -247,6 +248,22 @@ export default function ObservatoryShell() {
   const activeNavRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
+    const restoreFromUrl = () => {
+      const state = parseNavigationState(window.location.href);
+      setSection(state.section as SectionId);
+      setProjectFilter(state.projectFilter as ProjectFilter);
+      setSearchQuery(state.searchQuery);
+      const canonicalUrl = serializeNavigationState(window.location.href, state);
+      const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+      if (canonicalUrl !== currentUrl) window.history.replaceState(null, "", canonicalUrl);
+    };
+
+    restoreFromUrl();
+    window.addEventListener("popstate", restoreFromUrl);
+    return () => window.removeEventListener("popstate", restoreFromUrl);
+  }, []);
+
+  useEffect(() => {
     const revealActiveNavItem = () => activeNavRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
     revealActiveNavItem();
     window.addEventListener("resize", revealActiveNavItem);
@@ -321,6 +338,9 @@ export default function ObservatoryShell() {
         searchRef.current?.focus();
       }
       if (event.key === "Escape" && document.activeElement === searchRef.current) {
+        const currentNavigation = parseNavigationState(window.location.href);
+        const href = serializeNavigationState(window.location.href, { ...currentNavigation, searchQuery: "" });
+        window.history.replaceState(null, "", href);
         setSearchQuery("");
         searchRef.current?.blur();
       }
@@ -411,6 +431,37 @@ export default function ObservatoryShell() {
 
   function changeTheme(nextTheme: ThemeMode) {
     writePreference(STORAGE_THEME, nextTheme);
+  }
+
+  function updateUrl(state: { section: SectionId; projectFilter: ProjectFilter; searchQuery: string }, replace = false) {
+    const href = serializeNavigationState(window.location.href, state);
+    if (replace) window.history.replaceState(null, "", href);
+    else window.history.pushState(null, "", href);
+  }
+
+  function navigateToSection(nextSection: SectionId) {
+    if (section === nextSection) return;
+    updateUrl({ section: nextSection, projectFilter, searchQuery });
+    setSection(nextSection);
+    if (nextSection === "replay" || nextSection === "reports" || nextSection === "incidents" || nextSection === "missions") {
+      setReportRead({ status: "loading" });
+    }
+    if (nextSection === "incidents" || nextSection === "missions") setMissionRead({ status: "loading" });
+  }
+
+  function selectProjectFilter(nextProject: ProjectFilter) {
+    if (projectFilter === nextProject) return;
+    updateUrl({ section, projectFilter: nextProject, searchQuery });
+    setProjectFilter(nextProject);
+  }
+
+  function toggleProjectFilter(projectId: ProjectId) {
+    selectProjectFilter(projectFilter === projectId ? "all" : projectId);
+  }
+
+  function updateSearchQuery(nextSearchQuery: string) {
+    updateUrl({ section, projectFilter, searchQuery: nextSearchQuery }, true);
+    setSearchQuery(nextSearchQuery);
   }
 
   function updateChartColor(key: keyof ChartPalette, value: string) {
@@ -504,7 +555,7 @@ export default function ObservatoryShell() {
           ) : (
             <div className="evidence-map">
               {visibleSources.map((source) => (
-                <button key={source.id} type="button" className="evidence-map-row" onClick={() => setProjectFilter(source.id)}>
+                <button key={source.id} type="button" className="evidence-map-row" onClick={() => selectProjectFilter(source.id)}>
                   <SourceIcon source={source} />
                   <span className="evidence-map-copy"><strong>{source.name}</strong><small>{projectScopeLabel(source)} · workflow {projectStatus(source.id)?.workflow_state ?? "UNKNOWN"} · research {projectStatus(source.id)?.research_status ?? "UNKNOWN"}</small></span>
                   <StatusLabel tone={statusTone(displayedProjectStatus(source.id))}>{displayedProjectStatus(source.id)}</StatusLabel>
@@ -593,7 +644,7 @@ export default function ObservatoryShell() {
                     const monitor = projectStatus(source.id);
                     return (
                       <tr key={source.id} className={projectFilter === source.id ? "selected-row" : ""}>
-                        <td><button type="button" className="project-link" onClick={() => setProjectFilter(source.id)}><SourceIcon source={source} /><span>{source.shortName}<small>{source.name}</small></span></button></td>
+                        <td><button type="button" className="project-link" onClick={() => selectProjectFilter(source.id)}><SourceIcon source={source} /><span>{source.shortName}<small>{source.name}</small></span></button></td>
                         <td><StatusLabel tone={statusTone(displayedSourceValidation(source.id))}>{displayedSourceValidation(source.id)}</StatusLabel><small className="cell-subtext">{monitor?.evidence_refs.length ?? 0} committed reference{monitor?.evidence_refs.length === 1 ? "" : "s"}</small></td>
                         <td>{monitor?.workflow_state ?? (monitorRead.status === "loading" ? "CHECKING" : "UNKNOWN")}</td>
                         <td>{monitor?.research_status ?? "UNKNOWN"}</td>
@@ -618,7 +669,7 @@ export default function ObservatoryShell() {
           <div className="ledger-incident-summary" role="status" aria-live="polite">
             <span className="square-marker" aria-hidden="true" />
             <p>{incidentInputsSettled ? currentIncidents.length === 0 ? "No supported incident condition is present in the current validated observations. UNKNOWN states are not counted as incidents." : `${currentIncidents.length} supported incident condition${currentIncidents.length === 1 ? "" : "s"} is present in the current Observatory snapshot.` : "Incident count is UNKNOWN while approved observations are still loading."}</p>
-            <button type="button" className="text-button" onClick={() => setSection("incidents")}>Open Incident Center</button>
+            <button type="button" className="text-button" onClick={() => navigateToSection("incidents")}>Open Incident Center</button>
           </div>
         )}
       </section>
@@ -725,13 +776,13 @@ export default function ObservatoryShell() {
   return (
     <div className="application" data-theme={theme} style={colorStyle}>
       <header className="app-header">
-        <a href="#main-content" className="brand-lockup" aria-label="Return to Global Monitoring overview" onClick={() => setSection("overview")}>
+        <a href="#main-content" className="brand-lockup" aria-label="Return to Global Monitoring overview" onClick={() => navigateToSection("overview")}>
           <span className="brand-emblem" aria-hidden="true"><i /><i /><i /><i /></span>
           <span className="brand-copy"><strong>QUANT OBSERVATORY</strong><small>LOCAL · READ-ONLY RESEARCH</small></span>
         </a>
         <div className="header-context"><span className="context-label">WORKSPACE</span><span className="workspace-name">Research monitor</span></div>
         <label className="project-select-wrap"><span className="context-label">PROJECT</span>
-          <select aria-label="Filter by project" value={projectFilter} onChange={(event) => setProjectFilter(event.target.value as ProjectFilter)}>
+          <select aria-label="Filter by project" value={projectFilter} onChange={(event) => selectProjectFilter(event.target.value as ProjectFilter)}>
             <option value="all">All engines</option>
             <option value="futures">Futures</option>
             <option value="polymarket">Polymarket</option>
@@ -740,13 +791,13 @@ export default function ObservatoryShell() {
         </label>
         <div className="global-search">
           <span aria-hidden="true">⌕</span>
-          <input ref={searchRef} type="search" aria-label="Search sources, incidents, and missions" placeholder="Search sources, evidence, incidents…" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} />
+          <input ref={searchRef} type="search" aria-label="Search project sources, reports, incidents, and missions" title="Filters searchable source evidence, report records, incidents, and mission metadata. It does not search candle values." placeholder="Search sources, reports, incidents…" value={searchQuery} onChange={(event) => updateSearchQuery(event.target.value)} />
           <kbd>Ctrl K</kbd>
         </div>
         <div className="header-right">
           <span className="connection-state"><i aria-hidden="true" /> NO LIVE FEED</span>
           <button type="button" className="export-button" aria-label="Export source inventory" title="Export source inventory" onClick={exportSourceSnapshot}><span aria-hidden="true">⇩</span><span>Export</span></button>
-          <button type="button" className={`icon-button ${section === "settings" ? "active" : ""}`} aria-label="Open settings" title="Settings" onClick={() => setSection("settings")}>⚙</button>
+          <button type="button" className={`icon-button ${section === "settings" ? "active" : ""}`} aria-label="Open settings" title="Settings" onClick={() => navigateToSection("settings")}>⚙</button>
           <div className="theme-toggle" role="group" aria-label="Color theme">
             <button type="button" aria-label="Use light theme" aria-pressed={theme === "light"} className={theme === "light" ? "active" : ""} onClick={() => changeTheme("light")}>☼</button>
             <button type="button" aria-label="Use dark theme" aria-pressed={theme === "dark"} className={theme === "dark" ? "active" : ""} onClick={() => changeTheme("dark")}>☾</button>
@@ -760,10 +811,7 @@ export default function ObservatoryShell() {
           <nav className="primary-nav">
             {NAV_ITEMS.map((item) => (
               <button ref={section === item.id ? activeNavRef : undefined} type="button" key={item.id} className={`nav-item ${section === item.id ? "active" : ""}`} aria-label={item.label} title={item.label} aria-current={section === item.id ? "page" : undefined} onClick={() => {
-                if (section === item.id) return;
-                setSection(item.id);
-                if (item.id === "replay" || item.id === "reports" || item.id === "incidents" || item.id === "missions") setReportRead({ status: "loading" });
-                if (item.id === "incidents" || item.id === "missions") setMissionRead({ status: "loading" });
+                navigateToSection(item.id);
               }}>
                 <span className="nav-glyph" aria-hidden="true">{item.icon}</span><span>{item.label}</span>
                 {item.id === "incidents" && <span className="nav-count">{incidentNavCount}</span>}
@@ -774,7 +822,7 @@ export default function ObservatoryShell() {
           <p className="rail-label">PROJECTS</p>
           <div className="project-nav">
             {SOURCES.map((source) => (
-              <button type="button" key={source.id} className={`project-nav-item ${projectFilter === source.id ? "selected" : ""}`} onClick={() => setProjectFilter(projectFilter === source.id ? "all" : source.id)}>
+              <button type="button" key={source.id} className={`project-nav-item ${projectFilter === source.id ? "selected" : ""}`} onClick={() => toggleProjectFilter(source.id)}>
                 <span className={`project-dot ${source.id}`} aria-hidden="true" />{source.shortName}<span className="project-state-mark" aria-hidden="true">·</span>
               </button>
             ))}
@@ -802,7 +850,7 @@ export default function ObservatoryShell() {
                 const monitor = projectStatus(source.id);
                 const status = displayedProjectStatus(source.id);
                 return (
-                  <button type="button" key={source.id} className={`source-strip-item ${projectFilter === source.id ? "selected" : ""}`} onClick={() => setProjectFilter(projectFilter === source.id ? "all" : source.id)} aria-pressed={projectFilter === source.id}>
+                  <button type="button" key={source.id} className={`source-strip-item ${projectFilter === source.id ? "selected" : ""}`} onClick={() => toggleProjectFilter(source.id)} aria-pressed={projectFilter === source.id}>
                     <span className="source-strip-top"><SourceIcon source={source} /><span className="source-name">{source.shortName}<small>{source.scope}</small></span><StatusLabel tone={statusTone(status)}>{status}</StatusLabel></span>
                     <span className="source-strip-bottom"><span>WF {monitor?.workflow_state ?? "UNKNOWN"} · RS {monitor?.research_status ?? "UNKNOWN"}</span><span className="source-check">SOURCE {displayedSourceValidation(source.id)}</span></span>
                   </button>
