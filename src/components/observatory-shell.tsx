@@ -554,7 +554,7 @@ export default function ObservatoryShell() {
         {monitorRead.status === "loading" ? (
           <p>Checking fixed read-only sources. No runtime, market, or outcome data is loaded.</p>
         ) : monitorRead.status === "error" ? (
-          <p><StatusLabel tone="error">ERROR</StatusLabel> <strong>Global monitor unavailable.</strong> The request failed; per-engine source state remains UNKNOWN.</p>
+          <><p><StatusLabel tone="error">ERROR</StatusLabel> <strong>Global monitor unavailable.</strong> The request failed; per-engine source state remains UNKNOWN.</p><button type="button" className="text-button" onClick={retryGlobalMonitor}>Retry source check</button></>
         ) : (
           <p>
             Observatory check <time dateTime={checkedAt ?? undefined}>{formatMonitorTimestamp(checkedAt, displayPreferences.timeZone)}</time> ·
@@ -838,7 +838,7 @@ export default function ObservatoryShell() {
         onRetryMissions={retryMissionMetadata}
       />
     );
-    if (section === "missions") return <MissionCenter state={missionRead} reports={reportRead} searchQuery={searchQuery} displayTimeZone={displayPreferences.timeZone} onRetry={retryMissionMetadata} />;
+    if (section === "missions") return <MissionCenter state={missionRead} reports={reportRead} searchQuery={searchQuery} displayTimeZone={displayPreferences.timeZone} onRetry={retryMissionMetadata} onRetryReports={retryReports} />;
     if (section === "replay" || section === "analytics" || section === "journal" || section === "reports") {
       return (
         <ResearchWorkspaces

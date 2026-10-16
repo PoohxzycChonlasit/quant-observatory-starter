@@ -60,3 +60,15 @@ Mission 4 completes the Observatory-side contract and documents what is not esta
 |---|---|---|---|
 | Source-neutral engine evidence contract | `WORKING_VERIFIED` | `docs/contracts/ENGINE_EVIDENCE_V1.md`; `src/lib/engine-evidence-contract.js`; `tests/engine-evidence-contract.test.mjs` (synthetic fixtures only). Exact provenance, typed record union, bounds, ordering, cross-references, and distinct availability/freshness/runtime fields are checked. | Validator does not authenticate source identity or grant permission. It is not connected to a production adapter. |
 | Engine evidence access | `SOURCE_BLOCKED` / `UNKNOWN` by project and field | `missions/QO-AC001/ENGINE_EVIDENCE_INTEGRATION_REQUEST.md`; `source-approval-manifest.json` has zero entries; production engine-evidence path lists are empty. | Futures remains workflow-document-only, Polymarket remains README/schema-only, and OV1 identity remains `UNKNOWN`. Fresh owner authorization and a code-owned exact allowlist are prerequisites for any new artifact. |
+
+## Campaign progress — after Mission 5
+
+Mission 5 integrates recovery controls and the current campaign evidence into existing workspaces while preserving source boundaries. These current results do not rewrite the Mission 0 baseline above.
+
+| Capability | Current campaign status | Evidence | Remaining limit |
+|---|---|---|---|
+| Ten named workspaces plus the separate Research Lab | `WORKING_VERIFIED` for fixed-source/model and automated-regression scope | `missions/QO-AC001/WORKSPACE_INTEGRATION_REPORT.md`; `npm test` passes 168 tests with one Windows symlink-permission skip; lint and typecheck pass. | Browser rendering, mobile layout, 125% zoom, and keyboard-only walkthrough are unverified under the active browser policy. |
+| Local user-authored journal notes and export | `WORKING_VERIFIED` for the versioned validation/persistence contract | `docs/contracts/LOCAL_JOURNAL_NOTES_V1.md`; `tests/local-journal-notes.test.mjs` covers bounds, malformed bytes, stale writes, write/readback uncertainty, and export. | Browser storage is local and unencrypted; backups require user export; simultaneous cross-tab writes retain a documented non-atomic race. |
+| Report discovery and active campaign evidence | `WORKING_VERIFIED` for fixed local path and digest behavior | `src/lib/reporting-contract.js` contains 29 fixed IDs; QO-AC001 campaign files and local note contract are included; Mission 5 report is available through the same digest-bound adapter. | Document declarations do not independently prove the assertions inside reports. |
+| Source-backed engine evidence and Strategy Replay | `SOURCE_BLOCKED` / `UNKNOWN` by field | `missions/QO-AC001/ENGINE_EVIDENCE_INTEGRATION_REQUEST.md`; current `docs/INTEGRATION_MATRIX.md`; production Replay V1 allowlists remain empty. | No new engine source path or runtime feed was opened. |
+| Visual and keyboard acceptance | `IMPLEMENTED_UNVERIFIED` | Semantic controls, focus styles, and responsive rules are present in source; no browser review was run. | Carry browser checks to the campaign UX/e2e missions if tooling policy allows. |

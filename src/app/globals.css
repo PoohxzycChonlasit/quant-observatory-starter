@@ -620,6 +620,23 @@ tbody tr:hover, tbody tr.selected-row { background: color-mix(in srgb, var(--ser
 .journal-empty-cell strong { color: var(--ink); font: 700 9px var(--mono); letter-spacing: .04em; }
 .journal-empty-cell small { max-width: 420px; color: var(--muted); font-size: 9px; line-height: 1.5; }
 .journal-filter-note { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 7px 12px; padding: 8px 12px; border-top: 1px solid var(--line); color: var(--quiet); font: 8px var(--mono); }
+.journal-notes-panel { min-width: 0; padding-bottom: 10px; }
+.journal-notes-panel > .workspace-caveat { margin: 9px 12px; }
+.journal-note-form { display: grid; gap: 8px; margin: 0 12px; }
+.journal-note-form label { display: grid; gap: 4px; color: var(--quiet); font: 8px var(--mono); letter-spacing: .04em; }
+.journal-note-form input, .journal-note-form textarea { width: 100%; min-width: 0; padding: 7px 8px; border: 1px solid var(--line-strong); border-radius: 0; background: var(--canvas); color: var(--ink); font: 10px/1.5 var(--sans); resize: vertical; }
+.journal-note-form input:focus-visible, .journal-note-form textarea:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 1px; }
+.journal-note-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 12px; }
+.journal-note-actions > span { margin-left: auto; color: var(--quiet); font: 8px var(--mono); }
+.journal-note-actions button:disabled { opacity: .55; cursor: not-allowed; }
+.journal-note-state { margin: 8px 12px; color: var(--muted); font-size: 9px; line-height: 1.5; overflow-wrap: anywhere; }
+.journal-note-state.status-error { color: var(--critical); }
+.journal-note-list { display: grid; gap: 7px; margin: 0 12px; }
+.journal-note-card { min-width: 0; padding: 9px; border: 1px solid var(--line); background: var(--panel-alt); }
+.journal-note-card-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.journal-note-card h3 { min-width: 0; margin: 0; color: var(--ink); font: 700 10px/1.4 var(--mono); overflow-wrap: anywhere; }
+.journal-note-card p { margin: 7px 0; color: var(--ink); font-size: 10px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.journal-note-card small { color: var(--quiet); font: 7px/1.4 var(--mono); letter-spacing: .04em; }
 .report-archive-intro { display: grid; grid-template-columns: minmax(0, 1fr) minmax(180px, .72fr); align-items: center; gap: 14px; min-height: 166px; padding: 10px 15px; }
 .report-archive-intro h2 { margin: 3px 0; font: 700 17px var(--mono); }
 .report-archive-intro p:last-child { max-width: 480px; margin: 5px 0; color: var(--muted); font-size: 9px; line-height: 1.5; }
@@ -665,6 +682,8 @@ tbody tr:hover, tbody tr.selected-row { background: color-mix(in srgb, var(--ser
 .report-preview pre { max-height: 420px; margin: 0; padding: 10px; overflow: auto; color: var(--ink); font: 8px/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .report-preview-state { margin: 0; padding: 12px; color: var(--muted); font-size: 9px; line-height: 1.5; }
 .report-preview-state.status-error { color: var(--critical); }
+.report-preview-error { display: grid; justify-items: start; gap: 0; padding-bottom: 10px; }
+.report-preview-error .text-button { margin-inline: 12px; }
 .terminal-workspace { display: grid; gap: 10px; min-width: 0; }
 .terminal-context { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; }
 .terminal-context > div { min-width: 0; }
@@ -728,6 +747,10 @@ tbody tr:hover, tbody tr.selected-row { background: color-mix(in srgb, var(--ser
 .mission-center-banner dl > div { display: grid; align-content: center; gap: 5px; min-width: 0; padding: 7px; border-left: 1px solid var(--line); }
 .mission-center-banner dt { color: var(--quiet); font: 7px var(--mono); }
 .mission-center-banner dd { margin: 0; color: var(--ink); font: 8px/1.45 var(--mono); overflow-wrap: anywhere; }
+.campaign-evidence-panel .panel-heading h2 { overflow-wrap: anywhere; }
+.campaign-evidence-panel > .report-note { margin-block: 9px; }
+.campaign-evidence-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.campaign-evidence-links .report-download, .campaign-evidence-links .report-download-disabled { min-width: 0; margin-block: 0; overflow-wrap: anywhere; }
 .mission-center-row { width: 100%; display: grid; grid-template-columns: 68px minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 52px; padding: 7px 4px; border: 0; border-top: 1px solid var(--line); background: transparent; color: var(--ink); text-align: left; cursor: pointer; }
 .mission-center-row .status-label { white-space: normal; }
 .mission-center-copy { min-width: 0; display: grid; gap: 4px; }
@@ -1050,6 +1073,7 @@ tbody tr:hover, tbody tr.selected-row { background: color-mix(in srgb, var(--ser
   .incident-card-status, .mission-center-row > .status-label { grid-column: 2; align-items: flex-start; flex-direction: row; flex-wrap: wrap; }
   .mission-center-banner { grid-template-columns: minmax(0, 1fr); }
   .mission-center-banner dl { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .campaign-evidence-links { grid-template-columns: minmax(0, 1fr); }
   .incident-evidence-list > div { grid-template-columns: 84px minmax(0, 1fr); }
   .market-mode-banner { align-items: flex-start; flex-wrap: wrap; }
   .market-mode-banner > div { flex: 1 1 170px; }

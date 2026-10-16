@@ -157,7 +157,7 @@ function HourProfileChart({ hours, metric }: { hours: Analytics["utc_hour_profil
   );
 }
 
-function ReadStatePanel({ state, onOpenMarketData }: { state: Exclude<ReadState, { status: "ready" | "empty" }>; onOpenMarketData: () => void }) {
+function ReadStatePanel({ state, onOpenMarketData, onRetry }: { state: Exclude<ReadState, { status: "ready" | "empty" }>; onOpenMarketData: () => void; onRetry: () => void }) {
   const label = state.status === "loading" ? "LOADING" : state.status === "missing" ? "UNKNOWN" : "ERROR";
   const text = state.status === "loading"
     ? "Verifying the fixed public market catalog and normalized rows."
@@ -168,7 +168,7 @@ function ReadStatePanel({ state, onOpenMarketData }: { state: Exclude<ReadState,
     <section className="panel market-analytics-panel" aria-live="polite" role="status">
       <div className="panel-heading"><div><p className="eyebrow">PUBLIC MARKET / DESCRIPTIVE ANALYTICS</p><h2>Market history summary</h2></div><span className={`status-label status-${state.status === "error" ? "error" : "muted"}`}>{label}</span></div>
       <p className="market-analytics-state-copy">{text}</p>
-      {state.status !== "loading" && <p className="market-analytics-provenance"><button type="button" className="text-button" onClick={onOpenMarketData}>Open source catalog details</button></p>}
+      {state.status !== "loading" && <p className="market-analytics-provenance"><button type="button" className="text-button" onClick={onOpenMarketData}>Open source catalog details</button>{state.status === "error" && <button type="button" className="text-button" onClick={onRetry}>Retry market analytics read</button>}</p>}
     </section>
   );
 }
@@ -184,7 +184,7 @@ function EmptyCatalogPanel({ dataset, onOpenMarketData }: { dataset: MarketDatas
   );
 }
 
-function MarketAnalyticsReady({ dataset, onOpenMarketData }: { dataset: MarketDataset; onOpenMarketData: () => void }) {
+function MarketAnalyticsReady({ dataset, onOpenMarketData, onRetry }: { dataset: MarketDataset; onOpenMarketData: () => void; onRetry: () => void }) {
   const [windowChoice, setWindowChoice] = useState<WindowChoice>("30d");
   const [dailyMetric, setDailyMetric] = useState<DailyMetric>("return");
   const [hourMetric, setHourMetric] = useState<HourMetric>("absolute-return");
@@ -197,7 +197,7 @@ function MarketAnalyticsReady({ dataset, onOpenMarketData }: { dataset: MarketDa
   const dailyCoverage = `${analysis.daily.filter((day) => day.complete).length}/${analysis.daily.length} complete UTC days`;
 
   if (!latest) {
-    return <ReadStatePanel state={{ status: "error", reason: "MARKET_ANALYTICS_LATEST_ROW_MISSING" }} onOpenMarketData={onOpenMarketData} />;
+    return <ReadStatePanel state={{ status: "error", reason: "MARKET_ANALYTICS_LATEST_ROW_MISSING" }} onOpenMarketData={onOpenMarketData} onRetry={onRetry} />;
   }
 
   return (
@@ -287,6 +287,7 @@ function MarketAnalyticsReady({ dataset, onOpenMarketData }: { dataset: MarketDa
 
 export default function MarketAnalyticsSummary({ onOpenMarketData }: { onOpenMarketData: () => void }) {
   const [state, setState] = useState<ReadState>({ status: "loading" });
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     let mounted = true;
@@ -307,9 +308,14 @@ export default function MarketAnalyticsSummary({ onOpenMarketData }: { onOpenMar
       })
       .catch(() => { if (mounted) setState({ status: "error", reason: "PUBLIC_MARKET_CATALOG_READ_FAILED" }); });
     return () => { mounted = false; controller.abort(); };
-  }, []);
+  }, [reload]);
+
+  function retryCatalog() {
+    setState({ status: "loading" });
+    setReload((current) => current + 1);
+  }
 
   if (state.status === "empty") return <EmptyCatalogPanel dataset={state.dataset} onOpenMarketData={onOpenMarketData} />;
-  if (state.status !== "ready") return <ReadStatePanel state={state} onOpenMarketData={onOpenMarketData} />;
-  return <MarketAnalyticsReady dataset={state.dataset} onOpenMarketData={onOpenMarketData} />;
+  if (state.status !== "ready") return <ReadStatePanel state={state} onOpenMarketData={onOpenMarketData} onRetry={retryCatalog} />;
+  return <MarketAnalyticsReady dataset={state.dataset} onOpenMarketData={onOpenMarketData} onRetry={retryCatalog} />;
 }

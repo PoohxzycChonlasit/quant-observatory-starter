@@ -72,14 +72,21 @@ test("report index reads only fixed local documents and binds metadata to exact 
   assert.equal(index.schema_version, "qo.report-index.v1");
   assert.equal(index.checked_at_utc, checkedAt);
   assert.deepEqual(index.reports.map(({ id }) => id), REPORTING_CONTRACT.documentIds);
+  assert.equal(REPORTING_CONTRACT.documentIds.length, 29);
   assert.ok(index.reports.every((report) => report.availability === "AVAILABLE" && report.source_validation_status === "VERIFIED"));
   assert.equal(index.reports[0].declared_status, "PASS");
   assert.equal(index.reports.find(({ id }) => id === "project-status").declared_status, null);
+  assert.equal(index.reports.find(({ id }) => id === "QO-AC001-M05").declared_status, "PASS");
+  assert.equal(index.reports.find(({ id }) => id === "ac001-progress").source_validation_status, "VERIFIED");
+  assert.equal(index.reports.find(({ id }) => id === "ac001-progress").declared_status, null);
+  assert.equal(index.reports.find(({ id }) => id === "local-journal-notes-v1").source_validation_status, "VERIFIED");
   assert.ok(index.reports.every((report) => report.source_timestamp_utc === null));
 
   const downloaded = await readAllowlistedReportDownloadAtRoot(root, "QO-M000");
   assert.equal(downloaded.metadata.source_sha256, createHash("sha256").update(downloaded.bytes).digest("hex"));
   assert.equal(downloaded.metadata.source_sha256, index.reports[0].source_sha256);
+  const campaignDownloaded = await readAllowlistedReportDownloadAtRoot(root, "QO-AC001-M05");
+  assert.equal(campaignDownloaded.metadata.source_sha256, index.reports.find(({ id }) => id === "QO-AC001-M05").source_sha256);
   await assert.rejects(() => readAllowlistedReportDownloadAtRoot(root, "../missions/QO-M000/MISSION_REPORT.md"), /REPORT_ID_NOT_ALLOWED/);
 });
 

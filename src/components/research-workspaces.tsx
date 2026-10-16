@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import {
   createAnalyticsWorkspace,
   createJournalWorkspace,
@@ -10,6 +10,15 @@ import {
 import { createReplayWorkspace, validateReplayWorkspace } from "@/lib/replay-contract.js";
 import { validateReportIndex } from "@/lib/reporting-contract.js";
 import { formatDisplayTimestamp } from "@/lib/time-display.js";
+import {
+  LOCAL_JOURNAL_NOTES,
+  appendLocalJournalNote,
+  createEmptyLocalJournalNotes,
+  readLocalJournalNotes,
+  removeLocalJournalNote,
+  saveLocalJournalNotes,
+  serializeLocalJournalNotesExport,
+} from "@/lib/local-journal-notes.js";
 import MarketAnalyticsSummary from "@/components/market-analytics-summary";
 
 type ProjectId = "futures" | "polymarket" | "ov1";
@@ -154,6 +163,105 @@ function JournalWorkspace({ projects, projectFilter, searchQuery }: {
   projectFilter: ProjectFilter;
   searchQuery: string;
 }) {
+  const [notesState, setNotesState] = useState<
+    | { status: "loading" }
+    | { status: "error"; reason: string }
+    | { status: "ready"; store: ReturnType<typeof createEmptyLocalJournalNotes> }
+  >({ status: "loading" });
+  const [noteTitle, setNoteTitle] = useState("");
+  const [noteBody, setNoteBody] = useState("");
+  const [noteMessage, setNoteMessage] = useState("");
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setNotesState(readLocalJournalNotes({ getItem: (key) => window.localStorage.getItem(key) }));
+    }, 0);
+    const onStorage = (event: StorageEvent) => {
+      if (event.storageArea !== window.localStorage || (event.key !== LOCAL_JOURNAL_NOTES.storageKey && event.key !== null)) return;
+      const latest = readLocalJournalNotes({ getItem: (key) => window.localStorage.getItem(key) });
+      setNotesState(latest);
+      setNoteMessage(latest.status === "ready"
+        ? "Notes changed in another tab; the current browser-saved version was reloaded."
+        : `Notes changed in another tab, but the saved store could not be validated (${latest.reason}).`);
+    };
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, []);
+
+  function reloadSavedNotes() {
+    const latest = readLocalJournalNotes({ getItem: (key) => window.localStorage.getItem(key) });
+    setNotesState(latest);
+    setNoteMessage(latest.status === "ready"
+      ? "Reloaded the current browser-saved notes."
+      : `Saved notes could not be loaded (${latest.reason}); the stored bytes were not changed.`);
+  }
+
+  function persistNotes(next: ReturnType<typeof createEmptyLocalJournalNotes>) {
+    const result = saveLocalJournalNotes({
+      getItem: (key) => window.localStorage.getItem(key),
+      setItem: (key, value) => window.localStorage.setItem(key, value),
+    }, next, notesState.status === "ready" ? notesState.store : undefined);
+    if (result.status === "ready") {
+      setNotesState({ status: "ready", store: result.store });
+      setNoteMessage("Saved in this browser. These notes are not source-backed trade events.");
+      return true;
+    } else {
+      setNoteMessage(result.reason === "LOCAL_NOTES_CONFLICT"
+        ? "Another tab changed the saved notes; nothing was written. Reload saved notes before editing."
+        : result.write_attempted
+          ? "The write was attempted, but readback could not verify persistence. Reload saved notes to inspect the current store."
+          : `Save failed · ${result.reason}. This attempt did not change the stored bytes.`);
+      return false;
+    }
+  }
+
+  function addNote(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (notesState.status !== "ready") return;
+    const id = window.crypto?.randomUUID?.();
+    if (!id) {
+      setNoteMessage("This browser could not create a local note identifier. No note was saved.");
+      return;
+    }
+    try {
+      const next = appendLocalJournalNote(notesState.store, noteTitle, noteBody, id);
+      if (persistNotes(next)) {
+        setNoteTitle("");
+        setNoteBody("");
+      }
+    } catch (error) {
+      setNoteMessage(`Note not saved · ${error instanceof Error ? error.message : "LOCAL_NOTE_INPUT_INVALID"}.`);
+    }
+  }
+
+  function deleteNote(id: string) {
+    if (notesState.status !== "ready") return;
+    try {
+      persistNotes(removeLocalJournalNote(notesState.store, id));
+    } catch (error) {
+      setNoteMessage(`Note was not removed · ${error instanceof Error ? error.message : "LOCAL_NOTE_NOT_FOUND"}.`);
+    }
+  }
+
+  function exportNotes() {
+    if (notesState.status !== "ready" || notesState.store.notes.length === 0) return;
+    try {
+      const blob = new Blob([serializeLocalJournalNotesExport(notesState.store)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "quant-observatory-local-journal-notes.json";
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 0);
+      setNoteMessage("Exported user-authored local notes as JSON. No engine trade records are included.");
+    } catch (error) {
+      setNoteMessage(`Export failed · ${error instanceof Error ? error.message : "LOCAL_NOTE_EXPORT_FAILED"}.`);
+    }
+  }
+
   const journal = validateJournalWorkspace(createJournalWorkspace(projects.map((project) => ({
     project_id: project.id,
     status: project.monitorStatus,
@@ -179,6 +287,31 @@ function JournalWorkspace({ projects, projectFilter, searchQuery }: {
           </table>
         </div>
         <div className="journal-filter-note"><span>PROJECT FILTER · {projectFilter === "all" ? "ALL ENGINES" : projectFilter.toUpperCase()}</span><span>SEARCH · {searchQuery.trim() ? "APPLIED TO SOURCE AVAILABILITY" : "READY"}</span><span>ROWS · EMPTY</span></div>
+      </article>
+
+      <article className="panel journal-notes-panel" aria-label="User-authored local research notes">
+        <div className="panel-heading"><div><p className="eyebrow">PRIVATE WORKSPACE / USER-AUTHORED</p><h2>Local research notes</h2></div><span className="source-stamp">NOT TRADE EVENTS</span></div>
+        <p className="workspace-caveat">Notes are stored in this browser and are not source-backed trades, engine activity, orders, fills, or outcomes. They are kept separate from the empty source journal above.</p>
+        {notesState.status === "loading" ? <p className="journal-note-state" role="status">Reading this browser&apos;s local note store…</p>
+          : notesState.status === "error" ? <div className="journal-note-state status-error" role="alert"><p>Local note store unavailable or invalid ({notesState.reason}). No engine or source state is inferred.</p><button type="button" className="text-button" onClick={reloadSavedNotes}>Reload saved notes</button></div>
+            : <>
+              <form className="journal-note-form" onSubmit={addNote}>
+                <label><span>NOTE TITLE</span><input value={noteTitle} onChange={(event) => setNoteTitle(event.target.value)} maxLength={120} required aria-label="Local note title" /></label>
+                <label><span>RESEARCH NOTE</span><textarea value={noteBody} onChange={(event) => setNoteBody(event.target.value)} maxLength={5000} required aria-label="Local research note" rows={4} /></label>
+                <div className="journal-note-actions"><button type="submit" className="text-button" disabled={notesState.store.notes.length >= 50}>Save local note</button><button type="button" className="text-button" onClick={exportNotes} disabled={notesState.store.notes.length === 0}>Export notes JSON</button><button type="button" className="text-button" onClick={reloadSavedNotes}>Reload saved notes</button><span>{notesState.store.notes.length} / 50 NOTES · BROWSER LOCAL</span></div>
+              </form>
+              {noteMessage && <p className="journal-note-state" role="status" aria-live="polite">{noteMessage}</p>}
+              <div className="journal-note-list" aria-label="Saved user-authored local notes">
+                {notesState.store.notes.map((note) => (
+                  <article className="journal-note-card" key={note.id}>
+                    <div className="journal-note-card-heading"><h3>{note.title}</h3><button type="button" className="text-button" onClick={() => deleteNote(note.id)} aria-label={`Delete local note: ${note.title}`}>Delete note</button></div>
+                    <p>{note.body}</p>
+                    <small>USER-AUTHORED · LOCAL ONLY · NO SOURCE EVENT TIME</small>
+                  </article>
+                ))}
+                {notesState.store.notes.length === 0 && <p className="journal-note-state">No local notes have been saved in this browser.</p>}
+              </div>
+            </>}
       </article>
     </section>
   );
@@ -295,7 +428,8 @@ function ReportsWorkspace({ state, projectFilter, searchQuery, displayTimeZone, 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<"all" | "mission" | "project">("all");
   const [availabilityFilter, setAvailabilityFilter] = useState<"all" | "AVAILABLE" | "UNKNOWN" | "BLOCKED" | "ERROR">("all");
-  const [previewState, setPreviewState] = useState<{ key: string; status: "ready"; content: string } | { key: string; status: "error"; message: string }>({ key: "", status: "error", message: "No report preview has been loaded." });
+  const [previewState, setPreviewState] = useState<{ key: string; status: "loading" } | { key: string; status: "ready"; content: string } | { key: string; status: "error"; message: string; refreshIndex: boolean }>({ key: "", status: "loading" });
+  const [previewReload, setPreviewReload] = useState(0);
   const reports = state.status === "ready" ? state.index.reports : [];
   const normalized = searchQuery.trim().toLocaleLowerCase();
   const filteredReports = reports.filter((report) => (categoryFilter === "all" || report.category === categoryFilter)
@@ -318,15 +452,34 @@ function ReportsWorkspace({ state, projectFilter, searchQuery, displayTimeZone, 
     const query = new URLSearchParams({ preview: selected.id, sha256: selected.source_sha256 });
     fetch(`/api/reporting-workspace?${query.toString()}`, { cache: "no-store", signal: controller.signal })
       .then(async (response) => {
-        if (!response.ok) throw new Error(response.status === 409 ? "The indexed report changed. Refresh the report index before previewing." : `Preview unavailable (HTTP ${response.status}).`);
+        if (!response.ok) {
+          const error = new Error(response.status === 409 ? "The indexed report changed. Refresh the report index before previewing." : `Preview unavailable (HTTP ${response.status}).`);
+          Object.assign(error, { refreshIndex: response.status === 409 });
+          throw error;
+        }
         return response.text();
       })
       .then((content) => { if (!controller.signal.aborted) setPreviewState({ key: previewKey, status: "ready", content }); })
       .catch((error: unknown) => {
-        if (!controller.signal.aborted) setPreviewState({ key: previewKey, status: "error", message: error instanceof Error ? error.message : "Preview unavailable." });
+        if (!controller.signal.aborted) setPreviewState({
+          key: previewKey,
+          status: "error",
+          message: error instanceof Error ? error.message : "Preview unavailable.",
+          refreshIndex: Boolean(error && typeof error === "object" && "refreshIndex" in error && error.refreshIndex),
+        });
       });
     return () => controller.abort();
-  }, [previewKey, selected?.id, selected?.downloadable, selected?.source_sha256]);
+  }, [previewKey, selected?.id, selected?.downloadable, selected?.source_sha256, previewReload]);
+
+  function retryPreview() {
+    if (displayedPreviewState.status !== "error") return;
+    if (displayedPreviewState.refreshIndex) {
+      onRetry();
+      return;
+    }
+    setPreviewState({ key: previewKey ?? "", status: "loading" });
+    setPreviewReload((current) => current + 1);
+  }
 
   return (
     <section className="reports-workspace" aria-label="Reports workspace">
@@ -386,7 +539,7 @@ function ReportsWorkspace({ state, projectFilter, searchQuery, displayTimeZone, 
               <section className="report-preview" aria-label="Digest-bound report preview">
                 <div className="panel-heading"><div><p className="eyebrow">SAFE TEXT PREVIEW</p><h3>Indexed document bytes</h3></div><span className="source-stamp">{displayedPreviewState.status === "ready" ? "SHA-256 BOUND" : displayedPreviewState.status.toUpperCase()}</span></div>
                 {displayedPreviewState.status === "loading" && <p className="report-preview-state" role="status">Reading the fixed report ID against the displayed SHA-256…</p>}
-                {displayedPreviewState.status === "error" && <p className="report-preview-state status-error" role="alert">{displayedPreviewState.message}</p>}
+                {displayedPreviewState.status === "error" && <div className="report-preview-error"><p className="report-preview-state status-error" role="alert">{displayedPreviewState.message}</p><button type="button" className="text-button" onClick={retryPreview}>{displayedPreviewState.refreshIndex ? "Refresh report index" : "Retry preview"}</button></div>}
                 {displayedPreviewState.status === "ready" && <pre>{displayedPreviewState.content}</pre>}
                 {displayedPreviewState.status === "idle" && <p className="report-preview-state">Preview remains unavailable until an indexed file is verified.</p>}
               </section>

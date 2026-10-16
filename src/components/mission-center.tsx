@@ -34,12 +34,14 @@ export default function MissionCenter({
   searchQuery,
   displayTimeZone,
   onRetry,
+  onRetryReports,
 }: {
   state: MissionCenterReadState;
   reports: ReportIndexReadState;
   searchQuery: string;
   displayTimeZone: string;
   onRetry: () => void;
+  onRetryReports: () => void;
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const missions = state.status === "ready" ? state.snapshot.missions : EMPTY_MISSIONS;
@@ -57,6 +59,8 @@ export default function MissionCenter({
   const report = state.status === "ready" && reports.status === "ready"
     ? reports.index.reports.find((record) => record.id === selected?.report_id) ?? null
     : null;
+  const campaignProgress = reports.status === "ready" ? reports.index.reports.find((record) => record.id === "ac001-progress") ?? null : null;
+  const campaignCheckpoint = reports.status === "ready" ? reports.index.reports.find((record) => record.id === "QO-AC001-M05") ?? null : null;
   const dependencyRows = state.status === "ready" && selected
     ? selected.dependencies.map((id) => ({ id, mission: state.snapshot.missions.find((item) => item.mission_id === id) ?? null }))
     : [];
@@ -69,6 +73,24 @@ export default function MissionCenter({
             <div><p className="eyebrow">SELECTED CAMPAIGN / LOCAL MANAGEMENT METADATA</p><strong>{state.snapshot.campaign.campaign_id}</strong><span>Manifest declares PLANNED and does not grant authority. Mission tracker receipts and attached owner task instructions are displayed separately.</span></div>
             <dl><div><dt>Mission scope</dt><dd>{state.snapshot.campaign.mission_ids.join(", ")}</dd></div><div><dt>Mission state file</dt><dd>{state.snapshot.runtime_state.availability}</dd></div><div><dt>Pause flag</dt><dd>{state.snapshot.runtime_state.paused === null ? "UNKNOWN" : state.snapshot.runtime_state.paused ? "PAUSED" : "NOT PAUSED"}</dd></div></dl>
           </div>
+
+          <article className="panel campaign-evidence-panel" aria-label="QO-AC001 campaign evidence">
+            <div className="panel-heading"><div><p className="eyebrow">LOCAL CAMPAIGN CHECKPOINT / REPORT EVIDENCE</p><h2>QO-AUTONOMOUS-COMPLETION-001</h2></div><StatusTag status={reports.status === "ready" ? campaignProgress?.availability ?? "UNKNOWN" : reports.status === "error" ? "ERROR" : "UNKNOWN"} label={reports.status === "ready" ? campaignProgress?.availability ?? "UNKNOWN" : reports.status === "error" ? "ERROR" : "CHECKING"} /></div>
+            {reports.status === "ready" ? (
+              <>
+                <p className="report-note">The fixed progress document and Mission 5 report are Observatory-local evidence. File hashes verify captured bytes; report status is self-declared and does not establish agent execution, engine runtime, or trading outcomes.</p>
+                <div className="campaign-evidence-links">
+                  {campaignProgress?.downloadable && campaignProgress.source_sha256
+                    ? <a className="report-download" href={`/api/reporting-workspace?download=${encodeURIComponent(campaignProgress.id)}&sha256=${campaignProgress.source_sha256}`}>⇩ <span>Open campaign progress document</span><small>Fixed local file · SHA-256 bound</small></a>
+                    : <p className="report-download-disabled">Campaign progress evidence · {campaignProgress?.availability ?? "UNKNOWN"}</p>}
+                  {campaignCheckpoint?.downloadable && campaignCheckpoint.source_sha256
+                    ? <a className="report-download" href={`/api/reporting-workspace?download=${encodeURIComponent(campaignCheckpoint.id)}&sha256=${campaignCheckpoint.source_sha256}`}>⇩ <span>Open Mission 5 integration report</span><small>Report declares {campaignCheckpoint.declared_status ?? "UNKNOWN"} · SHA-256 bound</small></a>
+                    : <p className="report-download-disabled">Mission 5 integration report · {campaignCheckpoint?.availability ?? "UNKNOWN"}</p>}
+                </div>
+              </>
+            ) : reports.status === "error" ? <p className="report-note" role="alert">Campaign report metadata is ERROR; file and mission state remain UNKNOWN. <button type="button" className="text-button" onClick={onRetryReports}>Retry report index</button></p>
+              : <p className="report-note" role="status">Reading the fixed local campaign report paths. Mission execution and source-engine state are not inferred.</p>}
+          </article>
 
           <div className="mission-center-layout">
             <article className="panel mission-list-panel">

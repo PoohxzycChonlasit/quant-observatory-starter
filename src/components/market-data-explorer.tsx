@@ -126,7 +126,7 @@ function formatTimeTick(timestampMs: number, includeDate: boolean) {
   return includeDate ? `${value.slice(5, 10)} ${value.slice(11, 16)}` : value.slice(11, 16);
 }
 
-function EmptyMarketState({ state }: { state: Exclude<ReadState, { status: "ready" | "empty" }> }) {
+function EmptyMarketState({ state, onRetry }: { state: Exclude<ReadState, { status: "ready" | "empty" }>; onRetry: () => void }) {
   const copy = state.status === "loading"
     ? { title: "Checking local market data", detail: "Verifying the normalized candle rows against their pinned SHA-256." }
     : state.status === "missing"
@@ -140,6 +140,7 @@ function EmptyMarketState({ state }: { state: Exclude<ReadState, { status: "read
         <span className={`status-label status-${tone}`}>{state.status === "error" ? "ERROR" : state.status === "loading" ? "LOADING" : "UNKNOWN"}</span>
       </div>
       <p>{copy.detail}</p>
+      {state.status === "error" && <button type="button" className="text-button" onClick={onRetry}>Retry market catalog read</button>}
     </section>
   );
 }
@@ -723,6 +724,7 @@ function ReadyMarketData({ dataset }: { dataset: MarketDataset }) {
 
 export default function MarketDataExplorer() {
   const [readState, setReadState] = useState<ReadState>({ status: "loading" });
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     let mounted = true;
@@ -733,9 +735,14 @@ export default function MarketDataExplorer() {
       .then((state) => { if (mounted) setReadState(state as ReadState); })
       .catch(() => { if (mounted) setReadState({ status: "error", reason: "PUBLIC_MARKET_CATALOG_READ_FAILED" }); });
     return () => { mounted = false; controller.abort(); };
-  }, []);
+  }, [reload]);
+
+  function retryCatalog() {
+    setReadState({ status: "loading" });
+    setReload((current) => current + 1);
+  }
 
   if (readState.status === "empty") return <EmptyCatalogState dataset={readState.dataset} />;
-  if (readState.status !== "ready") return <EmptyMarketState state={readState} />;
+  if (readState.status !== "ready") return <EmptyMarketState state={readState} onRetry={retryCatalog} />;
   return <ReadyMarketData dataset={readState.dataset} />;
 }

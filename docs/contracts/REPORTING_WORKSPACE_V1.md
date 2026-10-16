@@ -15,7 +15,7 @@
 
 ## Fixed local report index
 
-- `qo.report-index.v1` reads a fixed list of 18 Observatory-local Markdown documents: mission reports for QO-M000–QO-M070 and QO-FW001; five QO-M070 acceptance documents; two QO-M060 replay documents; and `docs/PROJECT_STATUS.md` plus `docs/INTEGRATION_MATRIX.md`.
+- `qo.report-index.v1` reads a fixed list of 29 Observatory-local Markdown documents: mission reports for QO-M000–QO-M070 and QO-FW001; the QO-AC001 Mission 4 and Mission 5 reports; the QO-AC001 campaign plan, progress, feature and source-authorization matrices, data catalog, market analytics and research-lab reports, and engine-evidence integration request; the Local Journal Notes v1 contract; five QO-M070 acceptance documents; two QO-M060 replay documents; and `docs/PROJECT_STATUS.md` plus `docs/INTEGRATION_MATRIX.md`.
 - Each record's ID, category, title, and relative path come from the compiled allowlist. Requests never select a filesystem path or source repository.
 - The adapter rejects symlinks/path escapes, empty or oversized files, invalid UTF-8, malformed mission status, and files that change while captured. The SHA-256 covers the exact captured bytes. The index returns metadata, not document contents.
 - `source_validation_status: VERIFIED` means the fixed local path and captured bytes passed file checks. `declared_status` is parsed from the report and is a document claim, not independent proof of its contents.
