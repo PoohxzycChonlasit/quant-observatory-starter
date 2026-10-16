@@ -1,15 +1,16 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type MouseEvent } from "react";
 import candleDocument from "@/data/public-market/btcusdt-5m-2026-09-30--2026-10-02.json";
 import { createPublicMarketMultidayFrame, resolvePublicMarketMultidayReadState } from "@/lib/public-market-multiday-contract.js";
+import { MARKET_CANDLE_INTERVAL_MS, MARKET_EXPLORE_ZOOM_LEVELS, advanceMarketReplayCursor, calculateMarketPriceDomain, createMarketTimeTicks, marketChartVolumeScaleMax, marketDateNavigationIndex, selectMarketAnalyticsInput, selectMarketExploreWindow, toggleMarketOverlayVisibility } from "@/lib/market-chart-model.js";
 import { MARKET_CHART_WINDOW_ROWS, marketChartBoundaryX, marketChartCenterX, selectMarketChartWindow } from "@/lib/market-chart-window.js";
 import { calculateMarketAnalytics } from "@/lib/market-analytics.js";
 
 const SPEEDS = [0.5, 1, 2, 4] as const;
 const VIEW_WIDTH = 960;
 const VIEW_HEIGHT = 320;
-const PLOT = { left: 0, right: 14, top: 18, bottom: 31 };
+const PLOT = { left: 10, right: 16, top: 18, bottom: 15 };
 const plotWidth = VIEW_WIDTH - PLOT.left - PLOT.right;
 const plotHeight = VIEW_HEIGHT - PLOT.top - PLOT.bottom;
 const OVERLAYS: { key: OverlayKey; field: OverlayField; label: string; className: string }[] = [
@@ -22,10 +23,11 @@ const OVERLAYS: { key: OverlayKey; field: OverlayField; label: string; className
 type MarketDataset = typeof candleDocument;
 type Candle = MarketDataset["candles"][number];
 type MarketDay = MarketDataset["days"][number];
-type ChartWindow = { candles: Candle[]; start_time_ms: number; end_time_ms: number; slot_count: number };
+type ChartWindow = { candles: Candle[]; start_time_ms: number; end_time_ms: number; slot_count: number; max_offset_slots?: number; start_slot?: number; total_slots?: number };
 type AnalyticsRow = ReturnType<typeof calculateMarketAnalytics>[number];
 type OverlayKey = "sma10" | "sma20" | "ema10" | "ema20";
 type OverlayField = "sma_10" | "sma_20" | "ema_10" | "ema_20";
+type ChartMode = "explore" | "replay";
 type ReadState =
   | { status: "loading" }
   | { status: "missing"; reason: string }
@@ -58,8 +60,9 @@ function formatFullTime(value: string) {
   return value.replace("T", " ").replace(".000Z", " UTC");
 }
 
-function formatWindowTime(value: string) {
-  return `${value.slice(5, 10)} ${value.slice(11, 16)} UTC`;
+function formatTimeTick(timestampMs: number, includeDate: boolean) {
+  const value = new Date(timestampMs).toISOString();
+  return includeDate ? `${value.slice(5, 10)} ${value.slice(11, 16)}` : value.slice(11, 16);
 }
 
 function EmptyMarketState({ state }: { state: Exclude<ReadState, { status: "ready" }> }) {
@@ -80,7 +83,7 @@ function EmptyMarketState({ state }: { state: Exclude<ReadState, { status: "read
   );
 }
 
-function overlayPath(candles: Candle[], analytics: AnalyticsRow[], field: OverlayField, y: (value: number) => number, window: ChartWindow) {
+function overlayPath(candles: Candle[], analytics: AnalyticsRow[], field: OverlayField, y: (value: number) => number, chartWindow: ChartWindow) {
   let isNewSegment = true;
   const commands: string[] = [];
   analytics.forEach((row, index) => {
@@ -90,7 +93,7 @@ function overlayPath(candles: Candle[], analytics: AnalyticsRow[], field: Overla
       isNewSegment = true;
       return;
     }
-    const x = PLOT.left + marketChartCenterX(candles[index].source_open_time_ms, window, plotWidth);
+    const x = PLOT.left + marketChartCenterX(candles[index].source_open_time_ms, chartWindow, plotWidth);
     commands.push(`${isNewSegment ? "M" : "L"}${x.toFixed(2)},${y(value).toFixed(2)}`);
     isNewSegment = false;
   });
@@ -98,33 +101,52 @@ function overlayPath(candles: Candle[], analytics: AnalyticsRow[], field: Overla
 }
 
 function CandleChart({
-  window,
+  chartWindow,
   analytics,
   visibleOverlays,
+  selectedTimestampMs,
+  mode,
+  onSelectCandle,
 }: {
-  window: ChartWindow;
+  chartWindow: ChartWindow;
   analytics: AnalyticsRow[];
   visibleOverlays: Record<OverlayKey, boolean>;
+  selectedTimestampMs: number;
+  mode: ChartMode;
+  onSelectCandle?: (timestampMs: number) => void;
 }) {
-  const { candles, slot_count: slotCount } = window;
+  const { candles, slot_count: slotCount } = chartWindow;
   if (candles.length === 0) return null;
   const visibleOverlayValues = OVERLAYS.flatMap(({ key, field }) => visibleOverlays[key]
     ? analytics.flatMap((row) => row[field] === null ? [] : [row[field]]) : []);
-  const low = Math.min(...candles.map((candle) => candle.low), ...visibleOverlayValues);
-  const high = Math.max(...candles.map((candle) => candle.high), ...visibleOverlayValues);
-  const padding = Math.max((high - low) * 0.08, Math.abs(high) * 0.00005);
-  const minPrice = low - padding;
-  const maxPrice = high + padding;
-  const priceRange = maxPrice - minPrice || 1;
-  const y = (price: number) => PLOT.top + ((maxPrice - price) / priceRange) * plotHeight;
+  const domain = calculateMarketPriceDomain(candles, visibleOverlayValues);
+  const priceRange = domain.max - domain.min;
+  const y = (price: number) => PLOT.top + ((domain.max - price) / priceRange) * plotHeight;
   const slotWidth = plotWidth / slotCount;
-  const bodyWidth = Math.max(2.2, Math.min(5, slotWidth * 0.72));
-  const gridValues = Array.from({ length: 5 }, (_, index) => maxPrice - ((maxPrice - minPrice) * index) / 4);
+  const bodyWidth = Math.max(1, Math.min(6, slotWidth * 0.72));
+  const gridValues = Array.from({ length: 5 }, (_, index) => domain.max - ((domain.max - domain.min) * index) / 4);
   const activeOverlayLabels = OVERLAYS.filter(({ key }) => visibleOverlays[key]).map(({ label }) => label);
-  const dayBoundaries = candles.flatMap((candle, index) => index > 0
-    && candle.start_utc.slice(0, 10) !== candles[index - 1].start_utc.slice(0, 10) ? [index] : []);
+  const timeTicks = createMarketTimeTicks(chartWindow);
   const firstCandle = candles[0];
   const lastCandle = candles.at(-1)!;
+  const includesMultipleDays = firstCandle.start_utc.slice(0, 10) !== lastCandle.start_utc.slice(0, 10);
+  const selectedCandle = candles.find((candle) => candle.source_open_time_ms === selectedTimestampMs);
+  const dayBoundaries = candles.flatMap((candle, index) => index > 0
+    && candle.start_utc.slice(0, 10) !== candles[index - 1].start_utc.slice(0, 10) ? [candle] : []);
+  const gaps = candles.flatMap((candle, index) => index > 0
+    && candle.source_open_time_ms - candles[index - 1].source_open_time_ms > MARKET_CANDLE_INTERVAL_MS ? [candle] : []);
+
+  function selectFromPlot(event: MouseEvent<HTMLDivElement>) {
+    if (!onSelectCandle) return;
+    const bounds = event.currentTarget.getBoundingClientRect();
+    if (bounds.width <= 0) return;
+    const plotStart = bounds.left + (PLOT.left / VIEW_WIDTH) * bounds.width;
+    const plotDisplayWidth = (plotWidth / VIEW_WIDTH) * bounds.width;
+    const slot = Math.floor(Math.min(0.999999, Math.max(0, (event.clientX - plotStart) / plotDisplayWidth)) * slotCount);
+    const timestamp = chartWindow.start_time_ms + (slot * MARKET_CANDLE_INTERVAL_MS);
+    const candle = candles.find((item) => item.source_open_time_ms === timestamp);
+    if (candle) onSelectCandle(candle.source_open_time_ms);
+  }
 
   return (
     <div className="market-chart-frame">
@@ -134,57 +156,68 @@ function CandleChart({
           return <span key={index} className="market-axis-label" style={{ top: `${(yPosition / VIEW_HEIGHT) * 100}%` }}>{formatPrice(value)}</span>;
         })}
       </div>
-      <div className="market-chart-plot">
-      <svg className="market-candle-chart" viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`} preserveAspectRatio="none" role="img" aria-label={`BTCUSDT 5 minute historical candlesticks from ${formatFullTime(firstCandle.start_utc)} through ${formatFullTime(lastCandle.start_utc)}. The chart shows at most ${MARKET_CHART_WINDOW_ROWS} five minute slots and preserves blank gaps. Price range ${formatPrice(minPrice)} to ${formatPrice(maxPrice)}. Visible overlays: ${activeOverlayLabels.join(", ") || "none"}.`}>
-        {gridValues.map((value, index) => {
-          const yPosition = PLOT.top + (plotHeight * index) / 4;
-          return (
-            <g key={index}>
-              <line className="market-grid-line" x1={PLOT.left} x2={VIEW_WIDTH - PLOT.right} y1={yPosition} y2={yPosition} />
-            </g>
-          );
-        })}
-        <line className="market-axis-line" x1={PLOT.left} x2={PLOT.left} y1={PLOT.top} y2={VIEW_HEIGHT - PLOT.bottom} />
-        <line className="market-axis-line" x1={PLOT.left} x2={VIEW_WIDTH - PLOT.right} y1={VIEW_HEIGHT - PLOT.bottom} y2={VIEW_HEIGHT - PLOT.bottom} />
-        {dayBoundaries.map((index) => {
-          const x = PLOT.left + marketChartBoundaryX(candles[index].source_open_time_ms, window, plotWidth);
-          return <line key={`day-${candles[index].source_open_time_ms}`} className="market-day-boundary" x1={x} x2={x} y1={PLOT.top} y2={VIEW_HEIGHT - PLOT.bottom}><title>UTC day begins {candles[index].start_utc.slice(0, 10)}</title></line>;
-        })}
-        {candles.map((candle) => {
-          const candleIndex = Math.round((candle.source_open_time_ms - window.start_time_ms) / 300_000);
-          const x = PLOT.left + marketChartCenterX(candle.source_open_time_ms, window, plotWidth);
-          const isUp = candle.close >= candle.open;
-          const candleTop = Math.min(y(candle.open), y(candle.close));
-          const candleBottom = Math.max(y(candle.open), y(candle.close));
-          const bodyHeight = Math.max(1, candleBottom - candleTop);
-          return (
-            <g key={candle.source_open_time_ms} className={isUp ? "market-candle market-candle-up" : "market-candle market-candle-down"}>
-              <line className="market-candle-wick" x1={x} x2={x} y1={y(candle.high)} y2={y(candle.low)} />
-              <rect className="market-candle-body" data-slot={candleIndex} x={x - bodyWidth / 2} y={candleTop} width={bodyWidth} height={bodyHeight} />
-            </g>
-          );
-        })}
-        {OVERLAYS.filter(({ key }) => visibleOverlays[key]).map(({ key, field, className }) => (
-          <path key={key} className={`market-indicator-line ${className}`} d={overlayPath(candles, analytics, field, y, window)} />
+      <div className={`market-chart-plot ${onSelectCandle ? "market-chart-plot-selectable" : ""}`} onClick={selectFromPlot}>
+        <svg className="market-candle-chart" viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`} preserveAspectRatio="none" role="img" aria-label={`${mode === "explore" ? "Explore" : "Replay"} chart for BTCUSDT 5-minute historical candles from ${formatFullTime(firstCandle.start_utc)} through ${formatFullTime(lastCandle.start_utc)}. ${candles.length} observed candles in ${slotCount} source-time slots. Price axis spans ${formatPrice(domain.min)} to ${formatPrice(domain.max)} USDT. Visible overlays: ${activeOverlayLabels.join(", ") || "none"}.`}>
+          {gridValues.map((value, index) => {
+            const yPosition = PLOT.top + (plotHeight * index) / 4;
+            return <line key={index} className="market-grid-line" x1={PLOT.left} x2={VIEW_WIDTH - PLOT.right} y1={yPosition} y2={yPosition} />;
+          })}
+          <line className="market-axis-line" x1={PLOT.left} x2={PLOT.left} y1={PLOT.top} y2={VIEW_HEIGHT - PLOT.bottom} />
+          <line className="market-axis-line" x1={PLOT.left} x2={VIEW_WIDTH - PLOT.right} y1={VIEW_HEIGHT - PLOT.bottom} y2={VIEW_HEIGHT - PLOT.bottom} />
+          {dayBoundaries.map((candle) => {
+            const x = PLOT.left + marketChartBoundaryX(candle.source_open_time_ms, chartWindow, plotWidth);
+            return <line key={`day-${candle.source_open_time_ms}`} className="market-day-boundary" x1={x} x2={x} y1={PLOT.top} y2={VIEW_HEIGHT - PLOT.bottom}><title>UTC day begins {candle.start_utc.slice(0, 10)}</title></line>;
+          })}
+          {gaps.map((candle) => {
+            const x = PLOT.left + marketChartBoundaryX(candle.source_open_time_ms, chartWindow, plotWidth);
+            return <line key={`gap-${candle.source_open_time_ms}`} className="market-gap-marker" x1={x} x2={x} y1={PLOT.top} y2={VIEW_HEIGHT - PLOT.bottom}><title>Missing source interval before {formatFullTime(candle.start_utc)}; no candle was created</title></line>;
+          })}
+          {selectedCandle && <line className="market-cursor-line" x1={PLOT.left + marketChartCenterX(selectedCandle.source_open_time_ms, chartWindow, plotWidth)} x2={PLOT.left + marketChartCenterX(selectedCandle.source_open_time_ms, chartWindow, plotWidth)} y1={PLOT.top} y2={VIEW_HEIGHT - PLOT.bottom} />}
+          {candles.map((candle) => {
+            const x = PLOT.left + marketChartCenterX(candle.source_open_time_ms, chartWindow, plotWidth);
+            const isUp = candle.close >= candle.open;
+            const candleTop = Math.min(y(candle.open), y(candle.close));
+            const candleBottom = Math.max(y(candle.open), y(candle.close));
+            const bodyHeight = Math.max(1, candleBottom - candleTop);
+            return (
+              <g key={candle.source_open_time_ms} className={isUp ? "market-candle market-candle-up" : "market-candle market-candle-down"}>
+                <title>{formatFullTime(candle.start_utc)} · O {formatPrice(candle.open)} · H {formatPrice(candle.high)} · L {formatPrice(candle.low)} · C {formatPrice(candle.close)} · V {formatVolume(candle.volume)} BTC</title>
+                <rect className="market-candle-hit-target" x={x - (slotWidth / 2)} y={PLOT.top} width={slotWidth} height={plotHeight} />
+                <line className="market-candle-wick" x1={x} x2={x} y1={y(candle.high)} y2={y(candle.low)} />
+                <rect className="market-candle-body" x={x - bodyWidth / 2} y={candleTop} width={bodyWidth} height={bodyHeight}>
+                </rect>
+              </g>
+            );
+          })}
+          {OVERLAYS.filter(({ key }) => visibleOverlays[key]).map(({ key, field, className }) => (
+            <path key={key} className={`market-indicator-line ${className}`} d={overlayPath(candles, analytics, field, y, chartWindow)} />
+          ))}
+        </svg>
+      </div>
+      <span className="market-time-axis-label">UTC</span>
+      <div className="market-time-axis" aria-hidden="true">
+        {timeTicks.map((tick, index) => (
+          <span key={tick.slot_index} className={index === 0 ? "market-time-tick market-time-tick-first" : index === timeTicks.length - 1 ? "market-time-tick market-time-tick-last" : "market-time-tick"} style={{ left: `${(tick.slot_index / Math.max(1, slotCount - 1)) * 100}%` }}>
+            {formatTimeTick(tick.timestamp_ms, includesMultipleDays)}
+          </span>
         ))}
-      </svg>
-      <span className="market-time-label market-time-start" aria-hidden="true">{formatWindowTime(firstCandle.start_utc)}</span>
-      <span className="market-time-label market-time-end" aria-hidden="true">{formatWindowTime(lastCandle.start_utc)}</span>
       </div>
     </div>
   );
 }
 
-function VolumeChart({ window, analytics }: { window: ChartWindow; analytics: AnalyticsRow[] }) {
-  const { candles, slot_count: slotCount } = window;
-  const width = 960;
-  const height = 84;
-  const top = 8;
-  const bottom = 70;
+function VolumeChart({ chartWindow, analytics }: { chartWindow: ChartWindow; analytics: AnalyticsRow[] }) {
+  const { candles, slot_count: slotCount } = chartWindow;
+  const height = 72;
+  const top = 5;
+  const bottom = 66;
   const chartHeight = bottom - top;
-  const slotWidth = width / slotCount;
-  const maxVolume = Math.max(0, ...candles.map((candle) => candle.volume), ...analytics.flatMap((row) => row.average_base_volume_20 === null ? [] : [row.average_base_volume_20]));
-  const scaleMax = maxVolume || 1;
+  const slotWidth = plotWidth / slotCount;
+  const maxVolume = marketChartVolumeScaleMax([
+    ...candles.map((candle) => candle.volume),
+    ...analytics.flatMap((row) => row.average_base_volume_20 === null ? [] : [row.average_base_volume_20]),
+  ]);
+  const volumeScale = maxVolume || 1;
   let started = false;
   const averageCommands: string[] = [];
   for (let index = 0; index < analytics.length; index += 1) {
@@ -194,31 +227,31 @@ function VolumeChart({ window, analytics }: { window: ChartWindow; analytics: An
       started = false;
       continue;
     }
-    const x = marketChartCenterX(candles[index].source_open_time_ms, window, width);
-    const y = bottom - (row.average_base_volume_20 / scaleMax) * chartHeight;
+    const x = PLOT.left + marketChartCenterX(candles[index].source_open_time_ms, chartWindow, plotWidth);
+    const y = bottom - (row.average_base_volume_20 / volumeScale) * chartHeight;
     averageCommands.push(`${started ? "L" : "M"}${x.toFixed(2)},${y.toFixed(2)}`);
     started = true;
   }
-  const averagePath = averageCommands.join(" ");
 
   return (
     <div className="market-volume-panel">
       <div className="market-volume-heading"><strong>BASE VOLUME · BTC</strong><span><i className="market-volume-legend" aria-hidden="true" />20-bar average</span></div>
-      <svg className="market-volume-chart" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" role="img" aria-label={`Base-asset volume in BTC for ${candles.length} visible historical candles, with a trailing 20-candle average where available.`}>
-        <line className="market-volume-grid" x1="0" x2={width} y1={top} y2={top} />
-        <line className="market-volume-grid" x1="0" x2={width} y1={bottom} y2={bottom} />
+      <div className="market-volume-axis" aria-hidden="true"><span>{formatVolume(maxVolume)}</span><span>0</span></div>
+      <svg className="market-volume-chart" viewBox={`0 0 ${VIEW_WIDTH} ${height}`} preserveAspectRatio="none" role="img" aria-label={`Base-asset volume in BTC for ${candles.length} visible historical candles across ${slotCount} source-time slots. The 20-candle average is shown where available.`}>
+        <line className="market-volume-grid" x1={PLOT.left} x2={VIEW_WIDTH - PLOT.right} y1={top} y2={top} />
+        <line className="market-volume-grid" x1={PLOT.left} x2={VIEW_WIDTH - PLOT.right} y1={bottom} y2={bottom} />
         {candles.flatMap((candle, index) => index > 0
           && candle.start_utc.slice(0, 10) !== candles[index - 1].start_utc.slice(0, 10)
-          ? [<line key={`volume-day-${candle.source_open_time_ms}`} className="market-day-boundary" x1={marketChartBoundaryX(candle.source_open_time_ms, window, width)} x2={marketChartBoundaryX(candle.source_open_time_ms, window, width)} y1={top} y2={bottom} />]
+          ? [<line key={`volume-day-${candle.source_open_time_ms}`} className="market-day-boundary" x1={PLOT.left + marketChartBoundaryX(candle.source_open_time_ms, chartWindow, plotWidth)} x2={PLOT.left + marketChartBoundaryX(candle.source_open_time_ms, chartWindow, plotWidth)} y1={top} y2={bottom} />]
           : [])}
         {candles.map((candle) => {
-          const center = marketChartCenterX(candle.source_open_time_ms, window, width);
-          const barHeight = (candle.volume / scaleMax) * chartHeight;
-          return <rect key={candle.source_open_time_ms} className="market-volume-bar" x={center - slotWidth / 2 + 0.6} y={bottom - barHeight} width={Math.max(1, slotWidth - 1.2)} height={barHeight}>
+          const center = PLOT.left + marketChartCenterX(candle.source_open_time_ms, chartWindow, plotWidth);
+          const barHeight = (candle.volume / volumeScale) * chartHeight;
+          return <rect key={candle.source_open_time_ms} className="market-volume-bar" x={center - slotWidth / 2 + Math.min(0.6, slotWidth * 0.1)} y={bottom - barHeight} width={Math.max(0.25, slotWidth - Math.min(1.2, slotWidth * 0.2))} height={barHeight}>
             <title>{formatFullTime(candle.start_utc)} · {formatVolume(candle.volume)} BTC</title>
           </rect>;
         })}
-        {averagePath && <path className="market-volume-average" d={averagePath} />}
+        {averageCommands.length > 0 && <path className="market-volume-average" d={averageCommands.join(" ")} />}
       </svg>
     </div>
   );
@@ -233,7 +266,7 @@ function OverlayControls({
 }) {
   return (
     <fieldset className="market-overlay-controls">
-      <legend>Moving-average overlays</legend>
+      <legend>Technical overlays · calculated from visible history through each candle</legend>
       {OVERLAYS.map(({ key, label, className }) => (
         <label key={key} className="market-overlay-option">
           <input type="checkbox" checked={visibleOverlays[key]} onChange={() => onToggle(key)} />
@@ -247,25 +280,24 @@ function OverlayControls({
 
 function MetricGroup({
   title,
-  entries,
   analytics,
+  entries,
 }: {
   title: string;
-  entries: { label: string; key: keyof AnalyticsRow; requiredBars: number; format: (value: number) => string }[];
   analytics: AnalyticsRow;
+  entries: { label: string; key: keyof AnalyticsRow; requiredBars: number; format: (value: number) => string }[];
 }) {
   return (
     <section className="market-statistics-group">
       <h3>{title}</h3>
       <dl className="market-metric-grid">
-        {entries.map(({ label, key, requiredBars, format }) => {
-          const value = analytics[key];
-          const available = typeof value === "number";
-          const status = analytics.gap_before ? "GAP · WINDOW RESET" : `INSUFFICIENT HISTORY · ${analytics.contiguous_candle_count}/${requiredBars} bars`;
+        {entries.map((entry) => {
+          const value = analytics[entry.key];
+          const available = analytics.contiguous_candle_count >= entry.requiredBars && typeof value === "number";
           return (
-            <div key={label} className="market-metric-row">
-              <dt>{label}</dt>
-              <dd>{available ? <strong>{format(value)}</strong> : <span className="market-metric-unavailable">{status}</span>}</dd>
+            <div className="market-metric-row" key={entry.key}>
+              <dt>{entry.label}</dt>
+              <dd>{available ? <strong>{entry.format(value)}</strong> : <span className="market-metric-unavailable">UNAVAILABLE · {entry.requiredBars} contiguous candle(s) required</span>}</dd>
             </div>
           );
         })}
@@ -274,14 +306,14 @@ function MetricGroup({
   );
 }
 
-function MarketStatistics({ analytics }: { analytics: AnalyticsRow }) {
+function MarketStatistics({ analytics, mode }: { analytics: AnalyticsRow; mode: ChartMode }) {
   return (
-    <section className="panel market-statistics" aria-label="Cursor-selected historical market metrics">
-      <div className="panel-heading"><div><p className="eyebrow">CURSOR-SELECTED / MARKET-DERIVED</p><h2>Price and volume statistics</h2></div><span className="market-statistics-version">METRICS V1</span></div>
+    <section className="panel market-statistics" aria-label="Selected historical market-only metrics">
+      <div className="panel-heading"><div><p className="eyebrow">{mode === "replay" ? "CAUSAL PREFIX / THROUGH CURSOR" : "HISTORICAL INSPECTION / SELECTED CANDLE"}</p><h2>Market price and volume metrics</h2></div><span className="market-statistics-version">METRICS V1</span></div>
       <div className="market-statistics-groups">
         <MetricGroup title="Price movement" analytics={analytics} entries={[
           { label: "1-bar close change", key: "close_to_close_change", requiredBars: 2, format: formatSignedPrice },
-          { label: "1-bar price return", key: "simple_return", requiredBars: 2, format: (value) => formatPercent(value) },
+          { label: "1-bar market return", key: "simple_return", requiredBars: 2, format: (value) => formatPercent(value) },
           { label: "Candle range", key: "candle_range", requiredBars: 1, format: (value) => `${formatPrice(value)} USDT` },
           { label: "Range / open", key: "candle_range_percent", requiredBars: 1, format: (value) => `${value.toFixed(3)}%` },
         ]} />
@@ -297,7 +329,7 @@ function MarketStatistics({ analytics }: { analytics: AnalyticsRow }) {
           { label: "20-bar avg volume", key: "average_base_volume_20", requiredBars: 20, format: (value) => `${formatVolume(value)} BTC` },
         ]} />
       </div>
-      <p className="market-statistics-note">SMA/EMA and average volume use the current candle plus 9/19 prior contiguous candles. RV20 uses 20 contiguous five-minute returns (21 candles). Warm-up values stay unavailable; these are market-derived, not strategy returns.</p>
+      <p className="market-statistics-note">Market return measures source-price movement over one candle. Strategy return needs an accepted strategy/run baseline; realized PnL needs verified fills, fees, and position state. Both strategy return and realized PnL remain UNKNOWN here. These values are market-derived statistics only.</p>
     </section>
   );
 }
@@ -305,8 +337,8 @@ function MarketStatistics({ analytics }: { analytics: AnalyticsRow }) {
 function MarketEvidence({ dataset }: { dataset: MarketDataset }) {
   return (
     <details className="market-source-evidence">
-      <summary>Source and integrity evidence · all three UTC days</summary>
-      <p>Combined normalized candle SHA-256: <code>{dataset.ingestion.normalized_candles_sha256}</code> · VERIFIED</p>
+      <summary>Source integrity evidence · all three UTC days</summary>
+      <p>Combined normalized candle SHA-256: <code>{dataset.ingestion.normalized_candles_sha256}</code> · VERIFIED. Static public archive; not a live price source.</p>
       <div className="market-day-evidence-list">
         {dataset.days.map((day: MarketDay) => (
           <details key={day.date_utc} className="market-day-evidence">
@@ -337,143 +369,268 @@ function MarketMethodology() {
   return (
     <details className="market-methodology">
       <summary>Calculation method and limitations</summary>
-      <p>Version qo.market-analytics.v1 uses verified BTCUSDT 5m source candles through the selected cursor. Calculations retain full precision; display formatting is rounded. The three UTC days form one continuous historical series; midnight alone does not reset indicators. The chart draws at most the last {MARKET_CHART_WINDOW_ROWS} source-time slots while analytics use the full available cursor prefix.</p>
+      <p>Version qo.market-analytics.v1 uses verified BTCUSDT 5m source candles. Explore calculations are indexed to the selected candle and use only prior contiguous source rows. Replay recomputes against its current causal prefix and does not reuse Explore rows. The chart draws at most the last {MARKET_CHART_WINDOW_ROWS} source-time slots in Replay; missing intervals remain blank.</p>
       <ul>
-        <li>1-bar change = current close − previous contiguous close; price return = current close / previous close − 1.</li>
-        <li>SMA 10/20 use the current close and prior contiguous closes. EMA 10/20 start from an SMA seed, then use alpha = 2 / (period + 1).</li>
+        <li>1-bar change = current close − previous contiguous close; market return = current close / previous close − 1.</li>
+        <li>SMA 10/20 use contiguous closes. EMA 10/20 start from an SMA seed, then use alpha = 2 / (period + 1).</li>
         <li>20-return realized volatility = square root of summed squared close-to-close log returns. It uses 20 contiguous five-minute returns, is not annualized, and displays as percent.</li>
         <li>Candle range = high − low; range percent = 100 × range / open. Volume is source base-asset BTC; average volume is the trailing 20-candle arithmetic mean including the selected candle.</li>
-        <li>Missing five-minute intervals reset returns and rolling windows. No candles are filled, and chart spacing preserves empty intervals. Insufficient history remains unavailable; invalid or non-finite OHLCV is rejected.</li>
+        <li>Missing five-minute intervals reset returns and rolling windows. No candles are filled; insufficient history remains unavailable; invalid or non-finite OHLCV is rejected.</li>
       </ul>
-      <p>The sample covers only 2026-09-30 through 2026-10-02 UTC. It does not support claims about strategy performance, long-term behavior, or market regimes. Source terms remain CC BY-NC-SA 4.0 for local noncommercial research with attribution.</p>
+      <p>The sample covers only 2026-09-30 through 2026-10-02 UTC. It does not support claims about strategy performance, long-term behavior, or market regimes.</p>
     </details>
   );
 }
 
 function ReadyMarketData({ dataset }: { dataset: MarketDataset }) {
-  const [cursorIndex, setCursorIndex] = useState(dataset.candles.length - 1);
+  const [mode, setMode] = useState<ChartMode>("explore");
+  const [selectedDayIndex, setSelectedDayIndex] = useState(0);
+  const [cursorIndex, setCursorIndex] = useState(0);
+  const [inspectedTimestampMs, setInspectedTimestampMs] = useState<number | null>(null);
   const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(1);
   const [playing, setPlaying] = useState(false);
+  const [zoomFactor, setZoomFactor] = useState<(typeof MARKET_EXPLORE_ZOOM_LEVELS)[number]>(1);
+  const [panOffsetSlots, setPanOffsetSlots] = useState(0);
   const [visibleOverlays, setVisibleOverlays] = useState<Record<OverlayKey, boolean>>({ sma10: false, sma20: true, ema10: false, ema20: true });
-  const frame = useMemo(() => createPublicMarketMultidayFrame(dataset.candles, cursorIndex), [dataset.candles, cursorIndex]);
-  const analyticsSeries = useMemo(() => calculateMarketAnalytics(frame.visible_candles), [frame.visible_candles]);
-  const current = frame.current_candle;
-  const selectedAnalytics = analyticsSeries.at(-1)!;
-  const selectedDayIndex = dataset.days.findIndex((day: MarketDay) => day.date_utc === current.start_utc.slice(0, 10));
-  const selectedDay = dataset.days[selectedDayIndex];
-  const chartWindow = useMemo(() => selectMarketChartWindow(
-    frame.visible_candles,
-    current.source_open_time_ms,
+
+  const selectedExploreDay = dataset.days[selectedDayIndex];
+  const selectedExploreCandles = useMemo(() => dataset.candles.filter((candle: Candle) => candle.start_utc.slice(0, 10) === selectedExploreDay.date_utc), [dataset.candles, selectedExploreDay.date_utc]);
+  const selectedDayStartMs = Date.parse(`${selectedExploreDay.date_utc}T00:00:00.000Z`);
+  const exploreWindow = useMemo(() => selectMarketExploreWindow(selectedExploreCandles, selectedDayStartMs, zoomFactor, panOffsetSlots), [panOffsetSlots, selectedDayStartMs, selectedExploreCandles, zoomFactor]);
+  const defaultExploreCandle = exploreWindow.candles.at(-1)!;
+  const selectedExploreCandle = exploreWindow.candles.find((candle: Candle) => candle.source_open_time_ms === inspectedTimestampMs) ?? defaultExploreCandle;
+  const exploreDayLastGlobalIndex = dataset.candles.findIndex((candle: Candle) => candle.source_open_time_ms >= selectedDayStartMs + 86_400_000);
+  const exploreAnalyticsEndIndex = exploreDayLastGlobalIndex < 0 ? dataset.candles.length : exploreDayLastGlobalIndex;
+  const exploreAnalytics = useMemo(() => mode === "explore" ? calculateMarketAnalytics(selectMarketAnalyticsInput(dataset.candles, "explore", 0, exploreAnalyticsEndIndex)) : [], [dataset.candles, exploreAnalyticsEndIndex, mode]);
+  const selectedExploreGlobalIndex = dataset.candles.findIndex((candle: Candle) => candle.source_open_time_ms === selectedExploreCandle.source_open_time_ms);
+  const selectedExploreAnalytics = exploreAnalytics[selectedExploreGlobalIndex];
+  const exploreChartAnalytics = exploreAnalytics.filter((row: AnalyticsRow) => row.source_open_time_ms >= exploreWindow.start_time_ms && row.source_open_time_ms <= exploreWindow.end_time_ms);
+
+  const replayFrame = useMemo(() => createPublicMarketMultidayFrame(dataset.candles, cursorIndex), [cursorIndex, dataset.candles]);
+  const replayAnalytics = useMemo(() => mode === "replay" ? calculateMarketAnalytics(selectMarketAnalyticsInput(dataset.candles, "replay", cursorIndex, 1)) : [], [cursorIndex, dataset.candles, mode]);
+  const replayChartWindow = useMemo(() => selectMarketChartWindow(
+    replayFrame.visible_candles,
+    replayFrame.current_candle.source_open_time_ms,
     Date.parse(dataset.period.start_utc),
-  ), [current.source_open_time_ms, dataset.period.start_utc, frame.visible_candles]);
-  const chartAnalytics = analyticsSeries.filter((row) => row.source_open_time_ms >= chartWindow.start_time_ms);
-  const chartGaps = chartWindow.candles.slice(1).filter((candle, index) => (
-    candle.source_open_time_ms - chartWindow.candles[index].source_open_time_ms > dataset.resolution.interval_ms
+  ), [dataset.period.start_utc, replayFrame.current_candle.source_open_time_ms, replayFrame.visible_candles]);
+  const replayChartAnalytics = replayAnalytics.filter((row) => row.source_open_time_ms >= replayChartWindow.start_time_ms);
+
+  const currentDayIndex = mode === "explore" ? selectedDayIndex : dataset.days.findIndex((day: MarketDay) => day.date_utc === replayFrame.current_candle.start_utc.slice(0, 10));
+  const currentDay = dataset.days[currentDayIndex];
+  const activeWindow: ChartWindow = mode === "explore" ? exploreWindow : replayChartWindow;
+  const activeChartAnalytics = mode === "explore" ? exploreChartAnalytics : replayChartAnalytics;
+  const selectedCandle: Candle = mode === "explore" ? selectedExploreCandle : replayFrame.current_candle;
+  const selectedAnalytics = mode === "explore" ? selectedExploreAnalytics : replayAnalytics.at(-1)!;
+  const chartGaps = activeWindow.candles.slice(1).filter((candle: Candle, index: number) => (
+    candle.source_open_time_ms - activeWindow.candles[index].source_open_time_ms > dataset.resolution.interval_ms
   )).length;
+  const exploreObservedIndex = Math.max(0, exploreWindow.candles.findIndex((candle: Candle) => candle.source_open_time_ms === selectedExploreCandle.source_open_time_ms));
+  const canPan = (exploreWindow.max_offset_slots ?? 0) > 0;
 
   useEffect(() => {
-    if (!playing) return undefined;
-    const atEnd = cursorIndex >= dataset.candles.length - 1;
+    if (!playing || cursorIndex >= dataset.candles.length - 1) return undefined;
     const timer = window.setTimeout(() => {
-      if (atEnd) {
-        setPlaying(false);
-        return;
-      }
-      setCursorIndex(cursorIndex + 1);
-    }, atEnd ? 0 : Math.max(30, 500 / speed));
+      const next = advanceMarketReplayCursor(cursorIndex, dataset.candles.length);
+      setCursorIndex(next.cursor_index);
+      if (next.at_end) setPlaying(false);
+    }, Math.max(80, 600 / speed));
     return () => window.clearTimeout(timer);
   }, [cursorIndex, dataset.candles.length, playing, speed]);
 
-  function startPlayback() {
-    if (frame.at_end) setCursorIndex(0);
-    setPlaying(true);
-  }
-
-  function step(delta: -1 | 1) {
-    setPlaying(false);
-    setCursorIndex((index) => Math.max(0, Math.min(dataset.candles.length - 1, index + delta)));
-  }
-
-  function toggleOverlay(key: OverlayKey) {
-    setVisibleOverlays((currentVisibility) => ({ ...currentVisibility, [key]: !currentVisibility[key] }));
-  }
-
-  function selectDay(dayIndex: number) {
+  function selectDate(dayIndex: number) {
     const day = dataset.days[dayIndex];
     if (!day) return;
     const firstIndex = dataset.candles.findIndex((candle: Candle) => candle.start_utc.slice(0, 10) === day.date_utc);
-    if (firstIndex >= 0) {
-      setPlaying(false);
+    const dayCandles = dataset.candles.filter((candle: Candle) => candle.start_utc.slice(0, 10) === day.date_utc);
+    if (firstIndex < 0 || dayCandles.length === 0) return;
+    setPlaying(false);
+    if (mode === "replay") {
       setCursorIndex(firstIndex);
+    } else {
+      setSelectedDayIndex(dayIndex);
+      setInspectedTimestampMs(dayCandles.at(-1)!.source_open_time_ms);
+      setZoomFactor(1);
+      setPanOffsetSlots(0);
     }
   }
 
+  function selectMode(nextMode: ChartMode) {
+    if (nextMode === mode) return;
+    setPlaying(false);
+    if (nextMode === "replay") {
+      const startIndex = dataset.candles.findIndex((candle: Candle) => candle.start_utc.slice(0, 10) === selectedExploreDay.date_utc);
+      setCursorIndex(Math.max(0, startIndex));
+    } else {
+      const dayIndex = dataset.days.findIndex((day: MarketDay) => day.date_utc === replayFrame.current_candle.start_utc.slice(0, 10));
+      const dayCandles = dataset.candles.filter((candle: Candle) => candle.start_utc.slice(0, 10) === replayFrame.current_candle.start_utc.slice(0, 10));
+      if (dayIndex >= 0) {
+        setSelectedDayIndex(dayIndex);
+        setInspectedTimestampMs(dayCandles.at(-1)?.source_open_time_ms ?? replayFrame.current_candle.source_open_time_ms);
+        setZoomFactor(1);
+        setPanOffsetSlots(0);
+      }
+    }
+    setMode(nextMode);
+  }
+
+  function toggleOverlay(key: OverlayKey) {
+    setVisibleOverlays((currentVisibility) => toggleMarketOverlayVisibility(currentVisibility, key));
+  }
+
+  function stepReplay(step: -1 | 1) {
+    setPlaying(false);
+    setCursorIndex((index) => Math.max(0, Math.min(dataset.candles.length - 1, index + step)));
+  }
+
+  function startPlayback() {
+    if (cursorIndex >= dataset.candles.length - 1) setCursorIndex(0);
+    setPlaying(true);
+  }
+
+  function panTo(offset: number) {
+    const maxOffset = exploreWindow.max_offset_slots ?? 0;
+    const nextOffset = Math.min(maxOffset, Math.max(0, offset));
+    setPanOffsetSlots(nextOffset);
+    const nextWindow = selectMarketExploreWindow(selectedExploreCandles, selectedDayStartMs, zoomFactor, nextOffset);
+    setInspectedTimestampMs(nextWindow.candles.at(-1)!.source_open_time_ms);
+  }
+
+  function changeZoom(nextZoom: (typeof MARKET_EXPLORE_ZOOM_LEVELS)[number]) {
+    const nextWindowSlots = 288 / nextZoom;
+    const nextMaxOffset = 288 - nextWindowSlots;
+    const nextOffset = Math.min(nextMaxOffset, panOffsetSlots);
+    setZoomFactor(nextZoom);
+    setPanOffsetSlots(nextOffset);
+    const nextWindow = selectMarketExploreWindow(selectedExploreCandles, selectedDayStartMs, nextZoom, nextOffset);
+    setInspectedTimestampMs(nextWindow.candles.at(-1)!.source_open_time_ms);
+  }
+
+  const replayAtEnd = cursorIndex === dataset.candles.length - 1;
+  const chartStartCandle = activeWindow.candles[0];
+  const chartEndCandle = activeWindow.candles.at(-1)!;
+  const replayProgress = `${replayFrame.visible_candles.length.toLocaleString()} / ${dataset.candles.length.toLocaleString()}`;
+
   return (
-    <section className="market-data-workspace" aria-label="Market-only historical data explorer">
+    <section className="market-data-workspace" aria-label="Read-only historical market data explorer">
       <div className="market-mode-banner">
         <span className="market-mode-marker" aria-hidden="true">M</span>
-        <div><strong>MARKET ONLY · HISTORICAL</strong><span>Not bot replay · Not backtest · Not live market monitoring</span></div>
-        <span className="status-label status-verified">3 SOURCE DAYS AVAILABLE</span>
+        <div><strong>MARKET HISTORY · READ ONLY</strong><span>Static BTCUSDT archive · No live feed, strategy run, orders, fills, or PnL</span></div>
+        <span className="status-label status-verified">{dataset.candles.length.toLocaleString()} VERIFIED ROWS</span>
       </div>
 
       <article className="panel market-chart-panel">
         <div className="panel-heading market-heading">
-          <div><p className="eyebrow">BINANCE USD-M FUTURES / BTCUSDT / 5m</p><h2>Historical candlesticks</h2><p className="market-subtitle">2026-09-30—2026-10-02 UTC · Fixed public archives · No trading engine or strategy events</p></div>
-          <div className="market-data-status"><span className="status-label status-verified">AVAILABLE</span><small>{dataset.completeness.observed_interval_count}/{dataset.completeness.expected_interval_count} intervals · {dataset.days.length} complete days · {dataset.completeness.missing_intervals_utc.length} gaps</small></div>
+          <div><p className="eyebrow">BINANCE USD-M FUTURES / BTCUSDT / 5m</p><h2>Historical market chart</h2><p className="market-subtitle">2026-09-30—2026-10-02 UTC · Fixed public archives · Historical market information only</p></div>
+          <div className="market-data-status"><span className="status-label status-verified">SOURCE VERIFIED</span><small>{dataset.completeness.observed_interval_count.toLocaleString()}/{dataset.completeness.expected_interval_count.toLocaleString()} rows · {dataset.days.length} days · {dataset.completeness.missing_intervals_utc.length} gaps</small></div>
         </div>
-        <div className="market-day-navigation" role="group" aria-label="Historical UTC day navigation">
-          <button type="button" onClick={() => selectDay(selectedDayIndex - 1)} disabled={selectedDayIndex <= 0}>← Previous day</button>
-          <label htmlFor="market-day-select">UTC date</label>
-          <select id="market-day-select" aria-label="Select historical UTC date" value={selectedDay.date_utc} onChange={(event) => selectDay(dataset.days.findIndex((day: MarketDay) => day.date_utc === event.target.value))}>
+
+        <p className="market-first-use-hint">Start in Explore to inspect a complete date. Switch to Replay to reveal only the historical prefix through the cursor.</p>
+
+        <div className="market-mode-controls" role="group" aria-label="Chart viewing mode">
+          <button type="button" className={mode === "explore" ? "market-mode-choice active" : "market-mode-choice"} aria-pressed={mode === "explore"} onClick={() => selectMode("explore")}>
+            <strong>Explore</strong><span>Explore — View all loaded historical candles</span>
+          </button>
+          <button type="button" className={mode === "replay" ? "market-mode-choice active" : "market-mode-choice"} aria-pressed={mode === "replay"} onClick={() => selectMode("replay")}>
+            <strong>Replay</strong><span>Replay — Reveal candles one at a time</span>
+          </button>
+        </div>
+        <p className="market-mode-description">{mode === "explore" ? "RETROSPECTIVE VIEW · The complete selected UTC date is visible. Metrics belong to the selected candle; later candles on the chart do not enter its calculations." : "CAUSAL VIEW · Only source candles and metrics through this cursor are displayed. The future portion of the selected date remains hidden."}</p>
+
+        <div className="market-day-navigation" role="group" aria-label={mode === "explore" ? "Historical UTC date navigation" : "Replay UTC date navigation"}>
+          <button type="button" onClick={() => selectDate(marketDateNavigationIndex(currentDayIndex, -1, dataset.days.length))} disabled={currentDayIndex <= 0}>← Previous day</button>
+          <label htmlFor="market-day-select">{mode === "explore" ? "Historical date" : "Jump to UTC date"}</label>
+          <select id="market-day-select" aria-label={mode === "explore" ? "Select historical UTC date" : "Jump replay cursor to UTC date"} value={currentDay.date_utc} onChange={(event) => selectDate(dataset.days.findIndex((day: MarketDay) => day.date_utc === event.target.value))}>
             {dataset.days.map((day: MarketDay) => <option key={day.date_utc} value={day.date_utc}>{day.date_utc} · {day.status} · {day.completeness.observed_interval_count}/288</option>)}
           </select>
-          <button type="button" onClick={() => selectDay(selectedDayIndex + 1)} disabled={selectedDayIndex >= dataset.days.length - 1}>Next day →</button>
-          <span className="market-day-coverage">{dataset.days.length} / 3 days · {dataset.completeness.observed_interval_count.toLocaleString()} / {dataset.completeness.expected_interval_count.toLocaleString()} 5m rows</span>
+          <button type="button" onClick={() => selectDate(marketDateNavigationIndex(currentDayIndex, 1, dataset.days.length))} disabled={currentDayIndex >= dataset.days.length - 1}>Next day →</button>
+          <span className="market-day-coverage">{dataset.days.length} UTC days · {dataset.candles.length.toLocaleString()} source rows</span>
         </div>
-        <div className="market-time-readout"><span>PLAYBACK CURSOR</span><strong>{formatFullTime(current.start_utc)}</strong><span>{frame.visible_candles.length.toLocaleString()} / {dataset.candles.length.toLocaleString()} CANDLES THROUGH CURSOR</span></div>
+
+        {mode === "explore" ? (
+          <div className="market-explore-controls" role="group" aria-label="Explore chart zoom and pan">
+            <div className="market-zoom-buttons">
+              <span>Visible date window</span>
+              {MARKET_EXPLORE_ZOOM_LEVELS.map((level) => <button key={level} type="button" aria-pressed={zoomFactor === level} onClick={() => changeZoom(level)}>{level === 1 ? "Full day" : `${288 / level} candles`}</button>)}
+            </div>
+            <label className="market-pan-control" htmlFor="market-pan"><span>Pan within selected date</span><input id="market-pan" type="range" min={0} max={exploreWindow.max_offset_slots ?? 0} step={1} value={panOffsetSlots} disabled={!canPan} onChange={(event) => panTo(Number(event.target.value))} /><output htmlFor="market-pan">{panOffsetSlots} / {exploreWindow.max_offset_slots ?? 0} slots</output></label>
+          </div>
+        ) : (
+          <div className="market-replay-readout" aria-live="polite"><span>REPLAY CURSOR</span><strong>{formatFullTime(replayFrame.current_candle.start_utc)}</strong><span>{replayProgress} candles through cursor</span></div>
+        )}
+
         <OverlayControls visibleOverlays={visibleOverlays} onToggle={toggleOverlay} />
-        <CandleChart window={chartWindow} analytics={chartAnalytics} visibleOverlays={visibleOverlays} />
-        <VolumeChart window={chartWindow} analytics={chartAnalytics} />
-        <p className="market-chart-window-note">Chart window: {chartWindow.slot_count} source-time slots · {chartWindow.candles.length} observed candles · {chartGaps} gap(s) · indicators retain continuous cursor history.</p>
-        <div className="market-transport" role="group" aria-label="Historical playback controls">
-          <div className="market-transport-buttons">
-            <button type="button" className="market-play-button" aria-label={playing ? "Pause playback" : frame.at_end ? "Restart playback from beginning" : "Play playback"} onClick={() => playing ? setPlaying(false) : startPlayback()}>{playing ? "Ⅱ Pause" : frame.at_end ? "↺ Restart" : "▷ Play"}</button>
-            <button type="button" aria-label="Step backward one candle" onClick={() => step(-1)} disabled={cursorIndex === 0}>← Step</button>
-            <button type="button" aria-label="Step forward one candle" onClick={() => step(1)} disabled={frame.at_end}>Step →</button>
-            <label className="market-speed-select"><span>Speed</span><select aria-label="Playback speed" value={speed} onChange={(event) => setSpeed(Number(event.target.value) as (typeof SPEEDS)[number])}>{SPEEDS.map((value) => <option key={value} value={value}>{value}×</option>)}</select></label>
+        <CandleChart
+          chartWindow={activeWindow}
+          analytics={activeChartAnalytics}
+          visibleOverlays={visibleOverlays}
+          selectedTimestampMs={selectedCandle.source_open_time_ms}
+          mode={mode}
+          onSelectCandle={mode === "explore" ? setInspectedTimestampMs : undefined}
+        />
+        <VolumeChart chartWindow={activeWindow} analytics={activeChartAnalytics} />
+        <p className="market-chart-window-note">{mode === "explore"
+          ? `${currentDay.date_utc} UTC · ${activeWindow.candles.length} observed candles in ${activeWindow.slot_count} source-time slots · ${chartGaps} visible gap(s) · select a candle on the chart or with the inspector slider.`
+          : `${chartStartCandle.start_utc.slice(0, 10)} ${chartStartCandle.start_utc.slice(11, 16)}—${chartEndCandle.start_utc.slice(0, 10)} ${chartEndCandle.start_utc.slice(11, 16)} UTC · ${activeWindow.candles.length} observed candles in ${activeWindow.slot_count} slots · ${chartGaps} gap(s) · maximum ${MARKET_CHART_WINDOW_ROWS} source-time slots.`}</p>
+
+        {mode === "explore" ? (
+          <div className="market-explore-inspector-control">
+            <label htmlFor="market-inspect-candle">Inspect candle within visible Explore window</label>
+            <input id="market-inspect-candle" type="range" min={0} max={Math.max(0, activeWindow.candles.length - 1)} step={1} value={exploreObservedIndex} onChange={(event) => setInspectedTimestampMs(activeWindow.candles[Number(event.target.value)].source_open_time_ms)} />
+            <output htmlFor="market-inspect-candle">{exploreObservedIndex + 1} / {activeWindow.candles.length} observed candles</output>
           </div>
-          <div className="market-timeline-control">
-            <label htmlFor="market-timeline">3-day timeline</label>
-            <input id="market-timeline" type="range" min={0} max={dataset.candles.length - 1} step={1} value={cursorIndex} aria-label="Playback timeline" onChange={(event) => { setPlaying(false); setCursorIndex(Number(event.target.value)); }} />
-            <output htmlFor="market-timeline">{selectedDay.date_utc} · {cursorIndex + 1}/{dataset.candles.length}</output>
+        ) : (
+          <div className="market-transport" role="group" aria-label="Causal historical replay controls">
+            <div className="market-transport-buttons">
+              <button type="button" className="market-play-button" aria-label={playing ? "Pause replay" : "Play replay"} onClick={() => playing ? setPlaying(false) : startPlayback()}>{playing ? "Ⅱ Pause" : "▷ Play"}</button>
+              <button type="button" aria-label="Step backward one candle" onClick={() => stepReplay(-1)} disabled={cursorIndex === 0}>← Step</button>
+              <button type="button" aria-label="Step forward one candle" onClick={() => stepReplay(1)} disabled={replayAtEnd}>Step →</button>
+              <button type="button" aria-label="Restart replay at the first source candle" onClick={() => { setPlaying(false); setCursorIndex(0); }}>↺ Restart</button>
+              <label className="market-speed-select"><span>Speed</span><select aria-label="Replay speed" value={speed} onChange={(event) => setSpeed(Number(event.target.value) as (typeof SPEEDS)[number])}>{SPEEDS.map((value) => <option key={value} value={value}>{value}×</option>)}</select></label>
+            </div>
+            <div className="market-timeline-control">
+              <label htmlFor="market-timeline">Three-day causal timeline</label>
+              <input id="market-timeline" type="range" min={0} max={dataset.candles.length - 1} step={1} value={cursorIndex} onChange={(event) => { setPlaying(false); setCursorIndex(Number(event.target.value)); }} />
+              <output htmlFor="market-timeline">{cursorIndex + 1} / {dataset.candles.length}</output>
+            </div>
+            <p className="market-end-state" role="status">{replayAtEnd ? "END OF DATA · Replay is paused. Press Restart to return to the first candle." : playing ? "PLAYING · future candles and values remain hidden." : "PAUSED · Step or move the timeline to inspect the causal prefix."}</p>
           </div>
-          <p className="market-end-state" role="status">{frame.at_end ? "END OF DATA · PLAYBACK PAUSED. Restart begins at the first candle." : playing ? "PLAYING · candles and calculated values after the cursor are withheld." : "PAUSED · step or move the timeline to inspect historical candles."}</p>
-        </div>
+        )}
       </article>
 
-      <MarketStatistics analytics={selectedAnalytics} />
+      <MarketStatistics analytics={selectedAnalytics} mode={mode} />
 
       <div className="market-detail-grid">
         <article className="panel market-inspector">
-          <div className="panel-heading"><div><p className="eyebrow">SOURCE CANDLE / CURRENT CURSOR</p><h2>OHLCV inspection</h2></div><span className="source-stamp">{formatFullTime(current.start_utc)}</span></div>
+          <div className="panel-heading"><div><p className="eyebrow">{mode === "explore" ? "SELECTED SOURCE CANDLE" : "SOURCE CANDLE / REPLAY CURSOR"}</p><h2>OHLCV inspection</h2></div><span className="source-stamp">{formatFullTime(selectedCandle.start_utc)}</span></div>
           <dl className="market-ohlcv-grid">
-            <div><dt>OPEN</dt><dd>{formatPrice(current.open)}</dd></div>
-            <div><dt>HIGH</dt><dd>{formatPrice(current.high)}</dd></div>
-            <div><dt>LOW</dt><dd>{formatPrice(current.low)}</dd></div>
-            <div><dt>CLOSE</dt><dd>{formatPrice(current.close)}</dd></div>
-            <div><dt>VOLUME</dt><dd>{formatVolume(current.volume)} BTC</dd></div>
+            <div><dt>OPEN · USDT</dt><dd>{formatPrice(selectedCandle.open)}</dd></div>
+            <div><dt>HIGH · USDT</dt><dd>{formatPrice(selectedCandle.high)}</dd></div>
+            <div><dt>LOW · USDT</dt><dd>{formatPrice(selectedCandle.low)}</dd></div>
+            <div><dt>CLOSE · USDT</dt><dd>{formatPrice(selectedCandle.close)}</dd></div>
+            <div><dt>BASE VOLUME</dt><dd>{formatVolume(selectedCandle.volume)} BTC</dd></div>
           </dl>
-          <p className="market-time-semantics">Source open: <code>{current.source_open_time_ms}</code> · Source close (inclusive): <code>{current.source_close_time_ms}</code> · Normalized end (exclusive): <code>{current.end_utc_exclusive}</code></p>
+          <p className="market-time-semantics">Source open: <code>{selectedCandle.source_open_time_ms}</code> · Source close (inclusive): <code>{selectedCandle.source_close_time_ms}</code> · Normalized end (exclusive): <code>{selectedCandle.end_utc_exclusive}</code></p>
         </article>
-        <aside className="panel market-source-card">
-          <div className="panel-heading"><div><p className="eyebrow">PUBLIC SOURCE / FIXED LOCAL COPY</p><h2>Verified provenance</h2></div><span className="status-label status-verified">3 ARCHIVES SHA MATCH</span></div>
-          <p>The publisher checksum matches the stored archive SHA-256. The normalized candle rows are displayed only after their pinned content digest also verifies. Source terms: CC BY-NC-SA 4.0 · local noncommercial research with attribution.</p>
-          <div className="market-source-facts"><span>UTC COVERAGE <strong>2026-09-30—2026-10-02</strong></span><span>INTERVAL <strong>5 MINUTES</strong></span><span>OBSERVATIONS <strong>{dataset.candles.length.toLocaleString()}</strong></span></div>
-          <MarketEvidence dataset={dataset} />
-          <MarketMethodology />
+        <aside className="panel market-help-panel">
+          <div className="panel-heading"><div><p className="eyebrow">FIRST-TIME GUIDE</p><h2>How to use this chart</h2></div><span className="market-help-mark" aria-hidden="true">?</span></div>
+          <ol>
+            <li>Choose one of the three verified UTC dates.</li>
+            <li>Use Explore for the complete day; zoom to 2× or 4× and pan across that date.</li>
+            <li>Toggle SMA/EMA overlays, then click a candle or move the inspector slider to read OHLCV.</li>
+            <li>Switch to Replay to reveal source candles through a single cursor.</li>
+            <li>Use Play, Pause, Step, Restart, speed, or the three-day timeline.</li>
+            <li>Market return is price movement. Strategy return and realized PnL require separate verified strategy and execution evidence.</li>
+          </ol>
         </aside>
       </div>
-      <p className="market-boundary-note">Price changes and returns here are historical market statistics, not bot strategy results or trading returns. This view creates no run ID, signal, order, fill, PnL, bot event, or runtime claim. Strategy Replay V1 remains empty and unchanged.</p>
+
+      <details className="market-evidence-panel">
+        <summary>Source, integrity, and calculation details <span>Verified archive evidence and method notes</span></summary>
+        <p>The fixed public dataset contains {dataset.candles.length.toLocaleString()} BTCUSDT five-minute observations from 2026-09-30 through 2026-10-02 UTC. Each row is shown only after the pinned normalized digest verifies. It does not represent live market state.</p>
+        <MarketEvidence dataset={dataset} />
+        <MarketMethodology />
+      </details>
+      <p className="market-boundary-note">This workspace performs retrospective market inspection or causal historical market replay only. It creates no strategy run, order, fill, signal, PnL, bot event, engine runtime, or market collection. Strategy Replay V1 allowlists remain empty.</p>
     </section>
   );
 }
@@ -483,9 +640,9 @@ export default function MarketDataExplorer() {
 
   useEffect(() => {
     let mounted = true;
-    void resolvePublicMarketMultidayReadState(candleDocument).then((state) => {
-      if (mounted) setReadState(state as ReadState);
-    });
+    void resolvePublicMarketMultidayReadState(candleDocument)
+      .then((state) => { if (mounted) setReadState(state as ReadState); })
+      .catch(() => { if (mounted) setReadState({ status: "error", reason: "UNEXPECTED_READ_ERROR" }); });
     return () => { mounted = false; };
   }, []);
 

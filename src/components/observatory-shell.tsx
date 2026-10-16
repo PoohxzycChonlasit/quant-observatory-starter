@@ -186,7 +186,7 @@ const SECTION_COPY: Record<SectionId, { title: string; kicker: string; descripti
   "market-data": {
     title: "Market Data Explorer",
     kicker: "PUBLIC HISTORICAL MARKET DATA / MARKET ONLY",
-    description: "One checksum-verified BTCUSDT Futures archive, kept separate from engine status and strategy Replay.",
+    description: "Three verified UTC days of historical BTCUSDT Futures candles, kept separate from engine status and strategy Replay.",
   },
   settings: {
     title: "Settings",
