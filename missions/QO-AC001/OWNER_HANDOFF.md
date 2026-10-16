@@ -4,11 +4,13 @@
 
 The campaign delivers a local-first, read-only research workspace with verified historical public market data, descriptive market analytics, a separate hypothetical offline Research Lab, fixed-source reporting, and guarded foreground local operations. The final release status and exact evidence are in `RELEASE_CANDIDATE_REPORT.md`.
 
+Mission 9 closes `PARTIAL`: the isolated production build and API workflows passed. The verified build is `8dc90261-4e07-43a4-866e-16747f4ecbd3`, compiled from source revision `e151c9b4e4719d1bdd1988ac438064389f417c3a`. Visual acceptance remains unverified.
+
 The release is not a live trading system. Futures, Polymarket and OV1 engine activity, research outcomes, runtime telemetry, trades, orders, fills and realized PnL remain UNKNOWN or SOURCE_BLOCKED as shown in `SOURCE_AUTHORIZATION_MATRIX.md` and the project Integration Matrix. Strategy Replay V1 production source allowlists remain empty.
 
 ## Safe local operation
 
-The campaign found the root legacy launcher lock **ABSENT**, but port 3003 is occupied by PID 17300 running `next start --hostname 127.0.0.1 --port 3003`, parent PID 32948. The process/build-output ownership relationship is unresolved. The campaign left both processes and `.next-qo-full-web` untouched.
+The current root runner status is `LEGACY_PRESENT`, identity `76c8f9b7-1cfb-49c9-a07c-c6bdc0d8e849`, PID 32948 `PRESENT_UNVERIFIED`. Process inspection shows PID 32948 running this repository's `node scripts/qo-local.mjs serve --port 3003`; child PID 17300 runs `next start --hostname 127.0.0.1 --port 3003` on `127.0.0.1:3003`. Root build ID `adde6cf0-938e-4736-a0e9-f117fc0468d8` was preserved. Neither process nor `.next-qo-full-web` was touched.
 
 To launch the current main checkout after the existing owner-controlled process has been stopped from its original foreground console:
 
@@ -18,7 +20,7 @@ To launch the current main checkout after the existing owner-controlled process 
 
 The launcher binds to `127.0.0.1`, refuses occupied ports, and does not take over an unknown process. If the prior console/process cannot be safely identified and stopped, do not kill it or rebuild `.next-qo-full-web`; keep the release in its isolated checkout until ownership is resolved. No admin rights, background service, or scheduled task is required.
 
-The production launcher may rebuild its fixed `.next-qo-full-web` output. `npm run build` alone only prepares output and does not start the service; use the foreground `qo:serve` command for a complete build/start workflow after output ownership is clear. For development, `npm run dev -- --port 3002` uses `.next-qo-dev` and also refuses a busy port.
+The production launcher may rebuild its fixed `.next-qo-full-web` output. Do not run it against the root checkout while the existing runner and port 3003 remain active. After the owner closes that runner from its original console, run `npm run qo:status -- --port 3003` and verify the lock is absent and port free, then use foreground `npm run qo:serve -- --port 3003`. Wait for matching `BUILD_VERIFIED` and `READY`, then press Ctrl+C in that same console and verify lock absent/port free. For development, `npm run dev -- --port 3002` uses `.next-qo-dev` and refuses a busy port.
 
 ## Data, licensing, and use
 
@@ -36,6 +38,7 @@ Do not treat the following as complete: live engine integration, Strategy Replay
 ## Closeout files
 
 - `RELEASE_CANDIDATE_REPORT.md` — exact final tests, build/runtime evidence, Git state, and limitations.
+- `LOCAL_OPERATIONS_GUIDE.md` — concise safe launch, readiness, shutdown, and recovery instructions.
 - `SECURITY_REVIEW.md` — source boundary and residual local risks.
 - `RESOURCE_RELIABILITY_REPORT.md` — bounded data/compute evidence and measurements.
 - `E2E_ACCEPTANCE_MATRIX.md` — twelve workflow evidence and browser/source-blocked status.

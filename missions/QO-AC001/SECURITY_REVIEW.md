@@ -22,6 +22,13 @@ This is the campaign-close security review of the Observatory-local changes and 
 - The response is Markdown with `no-store` and `nosniff` headers, a filename derived only from the validated hexadecimal run ID, and an 8 MiB output cap. The client separately checks media type and output size. The request does not mutate the store.
 - The serializer escapes dynamic Markdown text and code spans, emits exact run/catalog/candle and per-day source references, labels absent run/source publication timestamps `UNKNOWN`, and identifies all outputs as `HYPOTHETICAL_OFFLINE_SIMULATION`. The unkeyed digest is explicitly not described as a signature.
 - The new endpoint exposes the same local saved run already returned by the existing local run-detail API. It adds no engine evidence, filesystem selector, network fetch, credentials, or source timestamp.
+- An independent read-only static review of this M8 serializer/route path found no actionable issue in scope; it did not verify browser behavior or replace the M9 production checks.
+
+## Mission 9 checkout and production review
+
+- A fresh isolated Windows checkout with `core.autocrlf=true` initially changed the exact bytes of `catalog.json` and all 30 normalized JSON partitions. The digest-pinned catalog adapter returned `PUBLIC_MARKET_CATALOG_DIGEST_INVALID`; it did not expose unverified candles or save a run.
+- Comparison of the fixed 31 files showed the only difference was CRLF conversion. `.gitattributes` now disables text conversion for the fixed catalog and normalized partitions. After the correction, each isolated file matched the admitted main checkout byte-for-byte; the adapter reported the 30-day catalog `AVAILABLE` with 8,640 complete rows.
+- The production smoke used only loopback port 3101 and the committed fixed catalog. It verified the build identity, 37 fixed report records, validated hypothetical run/report output, bounded same-origin restore, and rejection of a mismatched origin. No browser automation or external endpoint was used.
 
 ## Residual risks and limits
 
@@ -29,7 +36,7 @@ This is the campaign-close security review of the Observatory-local changes and 
 - The local runner is intended for loopback. It is not an authenticated multi-user service; the local machine/user boundary remains the trust boundary.
 - M7's fixed-directory check and subsequent path-based filesystem operation are not atomic against a hostile concurrent directory swap. No attack was attempted against the live root runtime.
 - The Research Lab store performs path/file identity checks, but compare/open/unlink sequences retain a local filesystem race window.
-- The root legacy lock is absent, but port 3003 is occupied by PID 17300 (`next start --hostname 127.0.0.1 --port 3003`), parent PID 32948. The process/output ownership relationship was not proven; neither was modified. `.next-qo-full-web` was left untouched.
+- Root runner status is `LEGACY_PRESENT`, identity `76c8f9b7-1cfb-49c9-a07c-c6bdc0d8e849`, PID 32948 `PRESENT_UNVERIFIED`. Current process inspection shows PID 32948 running this repository's `node scripts/qo-local.mjs serve --port 3003`, with child PID 17300 running `next start --hostname 127.0.0.1 --port 3003` on `127.0.0.1:3003`. The root build ID was unchanged; neither process nor `.next-qo-full-web` was modified.
 - The previously recorded Futures Git metadata/index race remains a known residual; this campaign did not exercise or change it.
 - No secrets, wallet material, source-engine credentials, restricted outcomes, or protected dataset paths were opened.
 
