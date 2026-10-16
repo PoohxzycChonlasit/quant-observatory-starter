@@ -64,3 +64,7 @@ QO-M040 adds derived workspaces over the accepted M030 status and a fixed set of
 - `missionctl --campaign-id QO-REPLAY-RESEARCH-001` is restricted to `QO-M060`, uses one heavy-concurrency slot, and keeps source writes, protected datasets, live orders, paper promotion, and public deployment false. Shared mission history remains `QO-FOUNDATION-001`; the asserted receipt is stored separately. The Mission Center shows M060 state and QO-M070 `OUT_OF_SCOPE`.
 - No source engine, collector, market feed, trading action, credential, wallet, protected outcome, or restricted dataset was accessed, executed, or modified. No QO-M070+ work began.
 - Full Replay Integration is not verified without an eligible source and is not claimed as `PASS`; the M060 bounded source-blocked result is `PARTIAL`.
+
+## QO-RS001 replay-source path metadata update
+
+QO-RS001 reverified the previously accepted Futures and Polymarket repository roots and immutable `main` revisions, then inspected committed Git path metadata only. It found name-only documentation, schema, and script leads, but no source artifact whose contents, schema, or replay eligibility could be established. Ambiguous/protected trees were skipped; OV1 was not searched. All three replay states remain `UNKNOWN`, the production allowlist remains empty, and QO-M060 remains `PARTIAL`. The exact bounded path inventory, skipped boundaries, and owner-gated export proposal are in `missions/QO-RS001/`.
