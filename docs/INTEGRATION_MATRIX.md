@@ -1,6 +1,6 @@
-# Integration matrix — engine snapshot accepted at M030, registry metadata through QO-DR001, market data through QO-PD001
+# Integration matrix — engine snapshot accepted at M030, registry metadata through QO-DR001, market analytics through QO-MA001
 
-The three-engine source snapshot was checked at `2026-10-15T22:09:14.705Z` (2026-10-16 05:09:14.705 +07) and reused by M040–M070; M070 did not refresh external repository revisions. QO-PD001 adds one separate public historical-market artifact below; it does not update engine source identities or workflow/research/freshness/runtime statuses. Unsupported engine information remains `UNKNOWN`.
+The three-engine source snapshot was checked at `2026-10-15T22:09:14.705Z` (2026-10-16 05:09:14.705 +07) and reused by M040–M070; M070 did not refresh external repository revisions. QO-PD001 adds one separate public historical-market artifact, and QO-MA001 derives local market statistics from that artifact only. Neither updates engine source identities or workflow/research/freshness/runtime statuses. Unsupported engine information remains `UNKNOWN`.
 
 | Project | Source identity and evidence | Verified claims | Explicitly unknown / excluded | Monitor status |
 |---|---|---|---|---|
@@ -112,3 +112,14 @@ QO-M040 adds derived workspaces over the accepted M030 status and a fixed set of
 - The registry's dataset IDs, relative references, provenance claims, and fingerprints do not prove an artifact exists or validate its bytes. No referenced path or dataset content was read. Replay V1 field mapping remains unverified for any candidate.
 - This metadata review does not change engine workflow/research/runtime status. QO-M060 remains `PARTIAL`, the production Replay V1 allowlists remain empty, and the separate QO-PD001 Binance market sample is not a strategy replay source. The known Futures logical-ID/remote-slug discrepancy from QO-FE002 remains unresolved.
 - QO-DR001 closes `PARTIAL`; see `missions/QO-DR001/` for exact evidence, redaction, and the next owner decision.
+
+## QO-MA001 — derived historical market statistics (separate from engine analytics)
+
+| Input | Derived view | Status and limits |
+|---|---|---|
+| Only the locally retained PD001 `qo.public-market-candles.v1` sample: Binance USD-M Futures BTCUSDT, `5m`, `2026-10-01 UTC`, 288 complete rows; raw ZIP SHA-256 `10cd0734819af381d7cd032c84ba4a9a080a57bba1f97e8e71d45a16f27b067e`; normalized candle digest `e3b1971428cb65e7bb512e0aa631fc92cf4715fac765a67827e49e598a853edb`. | Contract `qo.market-analytics.v1`: close-to-close change and simple return, SMA/EMA 10/20, unannualized 20-return realized volatility from squared log returns, candle range and percent of open, source base volume, and trailing 20-candle average volume. | Available only after the existing PD001 source gate passes. These are static market-derived statistics, not engine/run analytics, strategy returns, Replay/backtest results, signals, PnL, or live market state. One UTC day does not support long-term or statistical robustness claims. |
+
+- The price/volume chart, overlays, metric summary, and selected-candle details are calculated from candles through the playback cursor only. Five-minute gaps reset close returns and rolling windows; no values or candles are interpolated. Warm-up values remain `null` and are shown as insufficient history.
+- The existing engine analytics statuses remain `UNKNOWN` for Futures, Polymarket, and OV1. QO-M060 remains `PARTIAL`, and Replay V1 production allowlists remain empty. QO-MA001 did not read or modify any engine repository, download data, or activate a feed.
+- The source remains under Binance's published CC BY-NC-SA 4.0 terms for attributed noncommercial use. See `missions/QO-MA001/MARKET_ANALYTICS_CONTRACT.md` and `MISSION_REPORT.md` for formulas, verification, browser observations, and remaining limits.
+- QO-MA001 closes `PARTIAL`: desktop Light/Dark and cursor/overlay behavior were observed in the production build, while 375×812/mobile layout, 125% zoom, and browser rendering of source-error states remain unverified. Contract tests cover malformed, missing, and changed-digest source cases.

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import candleDocument from "@/data/public-market/btcusdt-5m-2026-10-01.json";
 import { createPublicMarketFrame, resolvePublicMarketReadState } from "@/lib/public-market-contract.js";
+import { calculateMarketAnalytics } from "@/lib/market-analytics.js";
 
 const SPEEDS = [0.5, 1, 2, 4] as const;
 const VIEW_WIDTH = 960;
@@ -10,9 +11,18 @@ const VIEW_HEIGHT = 320;
 const PLOT = { left: 0, right: 14, top: 18, bottom: 31 };
 const plotWidth = VIEW_WIDTH - PLOT.left - PLOT.right;
 const plotHeight = VIEW_HEIGHT - PLOT.top - PLOT.bottom;
+const OVERLAYS: { key: OverlayKey; field: OverlayField; label: string; className: string }[] = [
+  { key: "sma10", field: "sma_10", label: "SMA 10", className: "market-overlay-sma-10" },
+  { key: "sma20", field: "sma_20", label: "SMA 20", className: "market-overlay-sma-20" },
+  { key: "ema10", field: "ema_10", label: "EMA 10", className: "market-overlay-ema-10" },
+  { key: "ema20", field: "ema_20", label: "EMA 20", className: "market-overlay-ema-20" },
+];
 
 type MarketDataset = typeof candleDocument;
 type Candle = MarketDataset["candles"][number];
+type AnalyticsRow = ReturnType<typeof calculateMarketAnalytics>[number];
+type OverlayKey = "sma10" | "sma20" | "ema10" | "ema20";
+type OverlayField = "sma_10" | "sma_20" | "ema_10" | "ema_20";
 type ReadState =
   | { status: "loading" }
   | { status: "missing"; reason: string }
@@ -25,6 +35,20 @@ function formatPrice(value: number) {
 
 function formatVolume(value: number) {
   return new Intl.NumberFormat("en-US", { maximumFractionDigits: 3 }).format(value);
+}
+
+function formatPercent(value: number, digits = 3) {
+  const sign = value > 0 ? "+" : value < 0 ? "−" : "";
+  return `${sign}${Math.abs(value * 100).toFixed(digits)}%`;
+}
+
+function formatMagnitudePercent(value: number, digits = 3) {
+  return `${(value * 100).toFixed(digits)}%`;
+}
+
+function formatSignedPrice(value: number) {
+  const sign = value > 0 ? "+" : value < 0 ? "−" : "";
+  return `${sign}${formatPrice(Math.abs(value))} USDT`;
 }
 
 function formatTime(value: string) {
@@ -53,10 +77,39 @@ function EmptyMarketState({ state }: { state: Exclude<ReadState, { status: "read
   );
 }
 
-function CandleChart({ candles }: { candles: Candle[] }) {
+function overlayPath(candles: Candle[], analytics: AnalyticsRow[], field: OverlayField, y: (value: number) => number) {
+  const startMs = Date.parse("2026-10-01T00:00:00.000Z");
+  const slotWidth = plotWidth / 288;
+  let isNewSegment = true;
+  const commands: string[] = [];
+  analytics.forEach((row, index) => {
+    const value = row[field];
+    if (value === null) {
+      isNewSegment = true;
+      return;
+    }
+    const candleIndex = Math.round((candles[index].source_open_time_ms - startMs) / 300_000);
+    const x = PLOT.left + (candleIndex + 0.5) * slotWidth;
+    commands.push(`${isNewSegment ? "M" : "L"}${x.toFixed(2)},${y(value).toFixed(2)}`);
+    isNewSegment = false;
+  });
+  return commands.join(" ");
+}
+
+function CandleChart({
+  candles,
+  analytics,
+  visibleOverlays,
+}: {
+  candles: Candle[];
+  analytics: AnalyticsRow[];
+  visibleOverlays: Record<OverlayKey, boolean>;
+}) {
   if (candles.length === 0) return null;
-  const low = Math.min(...candles.map((candle) => candle.low));
-  const high = Math.max(...candles.map((candle) => candle.high));
+  const visibleOverlayValues = OVERLAYS.flatMap(({ key, field }) => visibleOverlays[key]
+    ? analytics.flatMap((row) => row[field] === null ? [] : [row[field]]) : []);
+  const low = Math.min(...candles.map((candle) => candle.low), ...visibleOverlayValues);
+  const high = Math.max(...candles.map((candle) => candle.high), ...visibleOverlayValues);
   const padding = Math.max((high - low) * 0.08, Math.abs(high) * 0.00005);
   const minPrice = low - padding;
   const maxPrice = high + padding;
@@ -66,6 +119,7 @@ function CandleChart({ candles }: { candles: Candle[] }) {
   const slotWidth = plotWidth / 288;
   const bodyWidth = Math.max(2.2, Math.min(5, slotWidth * 0.72));
   const gridValues = Array.from({ length: 5 }, (_, index) => maxPrice - ((maxPrice - minPrice) * index) / 4);
+  const activeOverlayLabels = OVERLAYS.filter(({ key }) => visibleOverlays[key]).map(({ label }) => label);
 
   return (
     <div className="market-chart-frame">
@@ -76,7 +130,7 @@ function CandleChart({ candles }: { candles: Candle[] }) {
         })}
       </div>
       <div className="market-chart-plot">
-      <svg className="market-candle-chart" viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`} preserveAspectRatio="none" role="img" aria-label={`BTCUSDT 5 minute historical candlesticks through ${formatFullTime(candles.at(-1)!.start_utc)}. Price range ${formatPrice(minPrice)} to ${formatPrice(maxPrice)}.`}>
+      <svg className="market-candle-chart" viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`} preserveAspectRatio="none" role="img" aria-label={`BTCUSDT 5 minute historical candlesticks through ${formatFullTime(candles.at(-1)!.start_utc)}. Price range ${formatPrice(minPrice)} to ${formatPrice(maxPrice)}. Visible overlays: ${activeOverlayLabels.join(", ") || "none"}.`}>
         {gridValues.map((value, index) => {
           const yPosition = PLOT.top + (plotHeight * index) / 4;
           return (
@@ -101,11 +155,137 @@ function CandleChart({ candles }: { candles: Candle[] }) {
             </g>
           );
         })}
+        {OVERLAYS.filter(({ key }) => visibleOverlays[key]).map(({ key, field, className }) => (
+          <path key={key} className={`market-indicator-line ${className}`} d={overlayPath(candles, analytics, field, y)} />
+        ))}
       </svg>
       <span className="market-time-label market-time-start" aria-hidden="true">00:00</span>
       <span className="market-time-label market-time-end" aria-hidden="true">{formatTime(candles.at(-1)!.start_utc)}</span>
       </div>
     </div>
+  );
+}
+
+function VolumeChart({ candles, analytics }: { candles: Candle[]; analytics: AnalyticsRow[] }) {
+  const width = 960;
+  const height = 84;
+  const top = 8;
+  const bottom = 70;
+  const chartHeight = bottom - top;
+  const slotWidth = width / 288;
+  const startMs = Date.parse("2026-10-01T00:00:00.000Z");
+  const maxVolume = Math.max(0, ...candles.map((candle) => candle.volume), ...analytics.flatMap((row) => row.average_base_volume_20 === null ? [] : [row.average_base_volume_20]));
+  const scaleMax = maxVolume || 1;
+  let started = false;
+  const averageCommands: string[] = [];
+  for (let index = 0; index < analytics.length; index += 1) {
+    const row = analytics[index];
+    if (row.average_base_volume_20 === null) {
+      started = false;
+      continue;
+    }
+    const candleIndex = Math.round((candles[index].source_open_time_ms - startMs) / 300_000);
+    const x = (candleIndex + 0.5) * slotWidth;
+    const y = bottom - (row.average_base_volume_20 / scaleMax) * chartHeight;
+    averageCommands.push(`${started ? "L" : "M"}${x.toFixed(2)},${y.toFixed(2)}`);
+    started = true;
+  }
+  const averagePath = averageCommands.join(" ");
+
+  return (
+    <div className="market-volume-panel">
+      <div className="market-volume-heading"><strong>BASE VOLUME · BTC</strong><span><i className="market-volume-legend" aria-hidden="true" />20-bar average</span></div>
+      <svg className="market-volume-chart" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" role="img" aria-label={`Base-asset volume in BTC for ${candles.length} visible historical candles, with a trailing 20-candle average where available.`}>
+        <line className="market-volume-grid" x1="0" x2={width} y1={top} y2={top} />
+        <line className="market-volume-grid" x1="0" x2={width} y1={bottom} y2={bottom} />
+        {candles.map((candle) => {
+          const candleIndex = Math.round((candle.source_open_time_ms - startMs) / 300_000);
+          const barHeight = (candle.volume / scaleMax) * chartHeight;
+          return <rect key={candle.source_open_time_ms} className="market-volume-bar" x={candleIndex * slotWidth + 0.6} y={bottom - barHeight} width={Math.max(1, slotWidth - 1.2)} height={barHeight}>
+            <title>{formatFullTime(candle.start_utc)} · {formatVolume(candle.volume)} BTC</title>
+          </rect>;
+        })}
+        {averagePath && <path className="market-volume-average" d={averagePath} />}
+      </svg>
+    </div>
+  );
+}
+
+function OverlayControls({
+  visibleOverlays,
+  onToggle,
+}: {
+  visibleOverlays: Record<OverlayKey, boolean>;
+  onToggle: (key: OverlayKey) => void;
+}) {
+  return (
+    <fieldset className="market-overlay-controls">
+      <legend>Moving-average overlays</legend>
+      {OVERLAYS.map(({ key, label, className }) => (
+        <label key={key} className="market-overlay-option">
+          <input type="checkbox" checked={visibleOverlays[key]} onChange={() => onToggle(key)} />
+          <i className={`market-overlay-key ${className}`} aria-hidden="true" />
+          <span>{label}</span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+function MetricGroup({
+  title,
+  entries,
+  analytics,
+}: {
+  title: string;
+  entries: { label: string; key: keyof AnalyticsRow; requiredBars: number; format: (value: number) => string }[];
+  analytics: AnalyticsRow;
+}) {
+  return (
+    <section className="market-statistics-group">
+      <h3>{title}</h3>
+      <dl className="market-metric-grid">
+        {entries.map(({ label, key, requiredBars, format }) => {
+          const value = analytics[key];
+          const available = typeof value === "number";
+          const status = analytics.gap_before ? "GAP · WINDOW RESET" : `INSUFFICIENT HISTORY · ${analytics.contiguous_candle_count}/${requiredBars} bars`;
+          return (
+            <div key={label} className="market-metric-row">
+              <dt>{label}</dt>
+              <dd>{available ? <strong>{format(value)}</strong> : <span className="market-metric-unavailable">{status}</span>}</dd>
+            </div>
+          );
+        })}
+      </dl>
+    </section>
+  );
+}
+
+function MarketStatistics({ analytics }: { analytics: AnalyticsRow }) {
+  return (
+    <section className="panel market-statistics" aria-label="Cursor-selected historical market metrics">
+      <div className="panel-heading"><div><p className="eyebrow">CURSOR-SELECTED / MARKET-DERIVED</p><h2>Price and volume statistics</h2></div><span className="market-statistics-version">METRICS V1</span></div>
+      <div className="market-statistics-groups">
+        <MetricGroup title="Price movement" analytics={analytics} entries={[
+          { label: "1-bar close change", key: "close_to_close_change", requiredBars: 2, format: formatSignedPrice },
+          { label: "1-bar price return", key: "simple_return", requiredBars: 2, format: (value) => formatPercent(value) },
+          { label: "Candle range", key: "candle_range", requiredBars: 1, format: (value) => `${formatPrice(value)} USDT` },
+          { label: "Range / open", key: "candle_range_percent", requiredBars: 1, format: (value) => `${value.toFixed(3)}%` },
+        ]} />
+        <MetricGroup title="Moving averages · USDT" analytics={analytics} entries={[
+          { label: "SMA 10", key: "sma_10", requiredBars: 10, format: formatPrice },
+          { label: "SMA 20", key: "sma_20", requiredBars: 20, format: formatPrice },
+          { label: "EMA 10", key: "ema_10", requiredBars: 10, format: formatPrice },
+          { label: "EMA 20", key: "ema_20", requiredBars: 20, format: formatPrice },
+        ]} />
+        <MetricGroup title="Volatility and liquidity" analytics={analytics} entries={[
+          { label: "20-return realized vol", key: "realized_volatility_20", requiredBars: 21, format: (value) => formatMagnitudePercent(value, 4) },
+          { label: "Base volume", key: "base_volume", requiredBars: 1, format: (value) => `${formatVolume(value)} BTC` },
+          { label: "20-bar avg volume", key: "average_base_volume_20", requiredBars: 20, format: (value) => `${formatVolume(value)} BTC` },
+        ]} />
+      </div>
+      <p className="market-statistics-note">SMA/EMA and average volume use the current candle plus 9/19 prior contiguous candles. RV20 uses 20 contiguous five-minute returns (21 candles). Warm-up values stay unavailable; these are market-derived, not strategy returns.</p>
+    </section>
   );
 }
 
@@ -130,12 +310,32 @@ function MarketEvidence({ dataset }: { dataset: MarketDataset }) {
   );
 }
 
+function MarketMethodology() {
+  return (
+    <details className="market-methodology">
+      <summary>Calculation method and limitations</summary>
+      <p>Version qo.market-analytics.v1 uses only verified BTCUSDT 5m source candles through the selected cursor. Calculations retain full precision; display formatting is rounded.</p>
+      <ul>
+        <li>1-bar change = current close − previous contiguous close; price return = current close / previous close − 1.</li>
+        <li>SMA 10/20 use the current close and prior contiguous closes. EMA 10/20 start from an SMA seed, then use alpha = 2 / (period + 1).</li>
+        <li>20-return realized volatility = square root of summed squared close-to-close log returns. It uses 20 contiguous five-minute returns, is not annualized, and displays as percent.</li>
+        <li>Candle range = high − low; range percent = 100 × range / open. Volume is source base-asset BTC; average volume is the trailing 20-candle arithmetic mean including the selected candle.</li>
+        <li>Missing intervals reset returns and rolling windows. No candles are filled. Insufficient history remains unavailable; invalid or non-finite OHLCV is rejected.</li>
+      </ul>
+      <p>Only one UTC day is available. This sample does not support claims about strategy performance, long-term behavior, or market regimes. Source terms remain CC BY-NC-SA 4.0 for local noncommercial research with attribution.</p>
+    </details>
+  );
+}
+
 function ReadyMarketData({ dataset }: { dataset: MarketDataset }) {
   const [cursorIndex, setCursorIndex] = useState(dataset.candles.length - 1);
   const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(1);
   const [playing, setPlaying] = useState(false);
+  const [visibleOverlays, setVisibleOverlays] = useState<Record<OverlayKey, boolean>>({ sma10: false, sma20: true, ema10: false, ema20: true });
   const frame = useMemo(() => createPublicMarketFrame(dataset.candles, cursorIndex), [dataset.candles, cursorIndex]);
+  const analyticsSeries = useMemo(() => calculateMarketAnalytics(frame.visible_candles), [frame.visible_candles]);
   const current = frame.current_candle;
+  const selectedAnalytics = analyticsSeries.at(-1)!;
 
   useEffect(() => {
     if (!playing) return undefined;
@@ -160,6 +360,10 @@ function ReadyMarketData({ dataset }: { dataset: MarketDataset }) {
     setCursorIndex((index) => Math.max(0, Math.min(dataset.candles.length - 1, index + delta)));
   }
 
+  function toggleOverlay(key: OverlayKey) {
+    setVisibleOverlays((currentVisibility) => ({ ...currentVisibility, [key]: !currentVisibility[key] }));
+  }
+
   return (
     <section className="market-data-workspace" aria-label="Market-only historical data explorer">
       <div className="market-mode-banner">
@@ -174,7 +378,9 @@ function ReadyMarketData({ dataset }: { dataset: MarketDataset }) {
           <div className="market-data-status"><span className="status-label status-verified">AVAILABLE</span><small>{dataset.completeness.observed_interval_count}/{dataset.completeness.expected_interval_count} intervals · {dataset.completeness.complete ? "COMPLETE" : "INCOMPLETE"}</small></div>
         </div>
         <div className="market-time-readout"><span>PLAYBACK CURSOR</span><strong>{formatFullTime(current.start_utc)}</strong><span>{frame.visible_candles.length} / {dataset.candles.length} CANDLES VISIBLE</span></div>
-        <CandleChart candles={frame.visible_candles} />
+        <OverlayControls visibleOverlays={visibleOverlays} onToggle={toggleOverlay} />
+        <CandleChart candles={frame.visible_candles} analytics={analyticsSeries} visibleOverlays={visibleOverlays} />
+        <VolumeChart candles={frame.visible_candles} analytics={analyticsSeries} />
         <div className="market-transport" role="group" aria-label="Historical playback controls">
           <div className="market-transport-buttons">
             <button type="button" className="market-play-button" aria-label={playing ? "Pause playback" : frame.at_end ? "Restart playback from beginning" : "Play playback"} onClick={() => playing ? setPlaying(false) : startPlayback()}>{playing ? "Ⅱ Pause" : frame.at_end ? "↺ Restart" : "▷ Play"}</button>
@@ -191,6 +397,8 @@ function ReadyMarketData({ dataset }: { dataset: MarketDataset }) {
         </div>
       </article>
 
+      <MarketStatistics analytics={selectedAnalytics} />
+
       <div className="market-detail-grid">
         <article className="panel market-inspector">
           <div className="panel-heading"><div><p className="eyebrow">SOURCE CANDLE / CURRENT CURSOR</p><h2>OHLCV inspection</h2></div><span className="source-stamp">{formatTime(current.start_utc)}</span></div>
@@ -205,12 +413,13 @@ function ReadyMarketData({ dataset }: { dataset: MarketDataset }) {
         </article>
         <aside className="panel market-source-card">
           <div className="panel-heading"><div><p className="eyebrow">PUBLIC SOURCE / FIXED LOCAL COPY</p><h2>Verified provenance</h2></div><span className="status-label status-verified">ARCHIVE SHA MATCH</span></div>
-          <p>The publisher checksum matches the stored archive SHA-256. The normalized candle rows are displayed only after their pinned content digest also verifies.</p>
+          <p>The publisher checksum matches the stored archive SHA-256. The normalized candle rows are displayed only after their pinned content digest also verifies. Source terms: CC BY-NC-SA 4.0 · local noncommercial research with attribution.</p>
           <div className="market-source-facts"><span>DATA DATE <strong>2026-10-01 UTC</strong></span><span>INTERVAL <strong>5 MINUTES</strong></span><span>OBSERVATIONS <strong>{dataset.candles.length}</strong></span></div>
           <MarketEvidence dataset={dataset} />
+          <MarketMethodology />
         </aside>
       </div>
-      <p className="market-boundary-note">This view contains historical market candles only. It creates no run ID, strategy, signal, order, fill, PnL, bot event, or runtime claim. Strategy Replay V1 remains empty and unchanged.</p>
+      <p className="market-boundary-note">Price changes and returns here are historical market statistics, not bot strategy results or trading returns. This view creates no run ID, signal, order, fill, PnL, bot event, or runtime claim. Strategy Replay V1 remains empty and unchanged.</p>
     </section>
   );
 }

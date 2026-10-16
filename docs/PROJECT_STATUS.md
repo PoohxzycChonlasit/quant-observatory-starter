@@ -8,6 +8,7 @@
 - A later separate user-pasted receipt `454aae19-de32-4f37-a1d2-ac9c6ad0b5df` authorizes `QO-CORE-ACCEPTANCE-001 / QO-M070` only. QO-M070 closes `PASS` for Monitoring Core acceptance only; this does not change QO-M060 `PARTIAL` or authorize QO-RS002/later work.
 - The current user-pasted instruction `b33e234c-37ff-4d59-a69d-50b49b8b678e` authorizes `QO-PUBLIC-MARKET-DATA-001 / QO-PD001` only. QO-PD001 closes `PARTIAL` because official documentation was read from `github.com`, outside its explicit public-network host allowlist. No later mission is started or authorized by this receipt.
 - The current user-pasted instruction `dae352ef-249b-4eba-b9c9-357c59e67e45` authorizes `QO-DATA-REGISTRY-001 / QO-DR001` only. QO-DR001 closes `PARTIAL`: the exact Futures registry metadata was integrity-checked, but no source-declared public candidate for historical replay research was established. No dataset was opened or admitted, and no later mission is authorized by this instruction.
+- The current user-pasted instruction `d10a97ae-0230-4e97-b245-f3cfb5bd80f1` authorizes `QO-MARKET-ANALYTICS-001 / QO-MA001` only. It permits Observatory-local analytics derived from the already admitted PD001 public sample; it does not authorize source-repository access, new data acquisition, Replay changes, or another mission.
 - `campaigns/diagnostics.json` is a policy manifest with `owner_authorized: false`; the separate M050 receipt is recorded in local mission metadata. Receipt presence is not identity authentication and does not prove live agent execution.
 - `campaigns/replay-research.json` is also policy metadata with `owner_authorized: false` and an exact mission list containing only QO-M060. `missionctl` keeps the shared history identity `QO-FOUNDATION-001`, records the separate asserted receipt, and preserves older unlabelled mission records without assigning them a new campaign identity. The CLI does not authenticate receipt identity or launch agents.
 - `campaigns/core-acceptance.json` is policy metadata with `owner_authorized: false` and an exact mission list containing only QO-M070. Its one-heavy/two-read-only/120-minute proposed budget and denied replay/source/order/deployment capabilities are locally validated. `missionctl` stores the separate asserted receipt under the core campaign identity while retaining shared `QO-FOUNDATION-001` history; the CLI does not authenticate receipt identity or launch agents.
@@ -27,7 +28,9 @@
 | Polymarket | `UNKNOWN`; README/schema evidence is not a run instance. | `EMPTY`; schemas are not event instances. |
 | OV1 Options | `UNKNOWN`; no approved source identity or research read surface. | `EMPTY`; no approved journal source. |
 
-No PnL, return, drawdown, win rate, sample count, or cross-project trading metric is synthesized. `EMPTY` describes the Observatory journal only and does not claim that an engine had no trades.
+QO-MA001 adds market-derived historical price returns and indicators to the separate Market Data workspace. The table above remains engine/run analytics; it does not consume the market statistics.
+
+No PnL, strategy or trading return, drawdown, win rate, sample count, or cross-project trading metric is synthesized. `EMPTY` describes the Observatory journal only and does not claim that an engine had no trades.
 
 ## Replay and backtest
 
@@ -123,3 +126,12 @@ QO-M070 Monitoring Core acceptance results:
 - No `PUBLIC_CANDIDATE` was established. Registry metadata alone does not establish a data instance, exact artifact bytes, or Replay V1 compatibility. Restricted/unknown entry details and counts were not published because the source did not establish permission for aggregate disclosure.
 - No dataset reference was followed or opened; no source files were written or executed. The source-side remote-slug mismatch recorded by QO-FE002 remains unresolved. The empty Replay V1 allowlists and QO-M060 `PARTIAL` status are unchanged; the PD001 public-market sample remains separate from strategy replay.
 - **Closeout: `PARTIAL`.** Full evidence, classification limits, and the next owner decision are in `missions/QO-DR001/`.
+
+## QO-MA001 source-backed historical market analytics
+
+- QO-MA001 adds contract `qo.market-analytics.v1` to the existing Market Data workspace. It derives close-to-close price change and simple return, SMA/EMA 10/20, 20-return realized volatility, candle range/range percent, source BTC volume, and trailing 20-candle average volume from the existing PD001 sample only.
+- The analytics calculator receives only the cursor-visible candle prefix. Missing five-minute intervals reset rolling history; insufficient lookbacks stay unavailable; invalid/non-finite OHLCV is rejected. The explorer adds SMA/EMA visibility controls, price overlays, a separate base-volume chart and average line, cursor-selected statistics, and an expandable calculation method/limitations view.
+- Source evidence is unchanged from PD001: one static day of 288 Binance USD-M Futures BTCUSDT five-minute candles dated 2026-10-01 UTC; the raw ZIP matches its publisher checksum and the normalized rows remain digest-gated. The source terms remain CC BY-NC-SA 4.0 for attributed noncommercial use.
+- This is not engine analytics, Replay/backtest output, strategy performance, trading return, signal, or live market status. Engine analytics stay `UNKNOWN`; QO-M060 stays `PARTIAL`; production Replay V1 allowlists stay empty. No trading source repository or new data source was accessed.
+- **Closeout: `PARTIAL`.** Required automated checks and desktop Light/Dark production interactions pass, but exact 375×812 layout, 125% zoom, and production rendering of missing/error source panels remain unverified. The browser viewport control was unavailable and its fixed-width `data:` harness was blocked by browser policy; contract-level source error cases pass. See `missions/QO-MA001/UI_VERIFICATION.md`.
+- Contract and completion evidence are in `missions/QO-MA001/MARKET_ANALYTICS_CONTRACT.md`, `CALCULATION_VERIFICATION.md`, `UI_VERIFICATION.md`, and `MISSION_REPORT.md`.
