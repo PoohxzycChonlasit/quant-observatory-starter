@@ -60,7 +60,7 @@ Local API checks, limited to Observatory-local surfaces:
 - Unknown report ID returned 404; changed digest returned 409; missing digest returned 400; traversal-shaped ID returned 404; duplicate preview ID returned 404.
 - `/api/mission-center` returned QO-FW001 as `PARTIAL`, `MISSION_REPORT_DECLARATION`, `INSTRUCTION_ATTACHED`, with authorization/start/finish/checkpoint timestamps all null. QO-M060 remained `PARTIAL`.
 - The selector remained on historical `QO-CORE-ACCEPTANCE-001` because the existing local tracker contains its M070 receipt. The QO-FW001 record remains separately visible; no receipt was fabricated or historical receipt changed.
-- The candidate server was stopped with Ctrl+C in its owning session. Port 3003 was confirmed closed afterward.
+- The production build was served again via `npm run start -- --port 3003` after the closeout report commit; its build ID stayed `4f784a22-640f-4f01-9ee9-cd0dca79f4cc`, and the finalized report index/preview/download smoke passed. Ctrl+C from the interactive terminal cleared the lock, and port 3003 was confirmed closed.
 
 No browser was opened or automated. No screenshot evidence is available. See `E2E_WORKFLOW_MATRIX.md` and `OWNER_FINAL_ACCEPTANCE.md`.
 
@@ -69,13 +69,13 @@ No browser was opened or automated. No screenshot evidence is available. See `E2
 - Branch: `main`.
 - Pre-work HEAD: `4800af1e8e6070a93139b888a4a8f583c1e1c346`.
 - Checkpoint commits: `6302069` audit; `e390c4d` URL-backed navigation; `23c0a57` workspaces, local runner, contracts, mission docs, and build-identity binding.
-- The final report/checklist/progress changes are committed in a separate closeout commit; its hash is the repository HEAD recorded in the final owner handoff.
+- The implementation checkpoint is commit `23c0a57`; final report/checklist/progress and shutdown evidence are committed on top of it on `main`. The final repository HEAD is recorded in the owner handoff.
 - The pre-existing listener on port 3002 was PID `29108` at initial preflight. It was still listening on 3002 at final check, then with PID `31660`; this task did not signal or stop it. The cause of the PID change is unknown. Its build identity remains unverified.
 - Next regenerated `next-env.d.ts` from the development output references to `.next-qo-full-web/types` during the final production build. This generated-reference change is included in the closeout.
 
 ## Remaining risks and owner handoff
 
 - The Futures adapter's existing Git metadata/index race remains. Local mission/report path checks cannot atomically exclude hostile concurrent replacement of a parent path. These were not stress-tested or changed.
-- The local runner fails closed on a stale lock; an operator may need to inspect it. Build identity is local consistency evidence, not attestation against a privileged local actor.
+- The first Ctrl+C sent through a non-interactive execution session stopped the candidate but left a stale runner lock for PID `15628`. The PID was absent and port 3003 was unbound; only that verified task-owned lock was removed. A subsequent interactive `npm run start` / Ctrl+C cycle cleared its lock normally. Non-interactive or forced termination may therefore require lock inspection; the runner fails closed rather than deleting a possibly live owner's lock. Build identity is local consistency evidence, not attestation against a privileged local actor.
 - Visual rendering, keyboard interaction, browser Back/Forward, 375px mobile, Light/Dark on the new screens, and 125% zoom remain `UNVERIFIED`. All eight browser E2E flows are 0/8 observed.
 - Complete the single consolidated handoff in `OWNER_FINAL_ACCEPTANCE.md` using `npm run qo:serve -- --port 3003`. The runner stops with Ctrl+C. QO-FW001 closes here; do not start a later mission without a new owner instruction.

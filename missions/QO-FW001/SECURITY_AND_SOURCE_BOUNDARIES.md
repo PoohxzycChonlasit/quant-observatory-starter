@@ -25,6 +25,6 @@
 
 - Existing Futures Git metadata/index race remains; QO-FW001 did not access or stress it.
 - Mission/report path checks cannot atomically prevent a hostile concurrent replacement of a parent directory. No risky path mutation was attempted.
-- The local runner lock is not a hostile-user security boundary. A stale lock can require operator inspection/removal; automatic stale-lock deletion would risk removing a live owner's lock and is not implemented.
+- The local runner lock is not a hostile-user security boundary. QO-FW001 observed that Ctrl+C through a non-interactive session can stop the process without clearing the lock. The task inspected the recorded PID and port, confirmed the PID was absent and 3003 unbound, removed only its own stale lock, then verified that Ctrl+C from an interactive terminal stops the server and clears the lock. Automatic stale-lock deletion remains disabled because it could remove a live owner's lock.
 - The local build manifest and `BUILD_ID` provide consistency evidence for the output loaded by the local Next server, not cryptographic attestation against a privileged local actor.
 - No automated browser observation is permitted; responsive layout, Light/Dark rendering of new controls, 125% zoom, and readable error/UNKNOWN states need owner visual acceptance.
