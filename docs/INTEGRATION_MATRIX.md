@@ -1,6 +1,6 @@
-# Integration matrix — engine snapshot accepted at M030, registry metadata through QO-DR001, market analytics through QO-MA001
+# Integration matrix — engine snapshot accepted at M030, registry metadata through QO-DR001, market UX through QO-UX001
 
-The three-engine source snapshot was checked at `2026-10-15T22:09:14.705Z` (2026-10-16 05:09:14.705 +07) and reused by M040–M070; M070 did not refresh external repository revisions. QO-PD001 adds one separate public historical-market artifact, and QO-MA001 derives local market statistics from that artifact only. Neither updates engine source identities or workflow/research/freshness/runtime statuses. Unsupported engine information remains `UNKNOWN`.
+The three-engine source snapshot was checked at `2026-10-15T22:09:14.705Z` (2026-10-16 05:09:14.705 +07) and reused by M040–M070; M070 did not refresh external repository revisions. QO-PD001 and QO-MD002 add separate public historical-market artifacts; QO-MA001 and QO-UX001 add local calculations and viewing behavior only. These market missions do not update engine source identities or workflow/research/freshness/runtime statuses. Unsupported engine information remains `UNKNOWN`.
 
 | Project | Source identity and evidence | Verified claims | Explicitly unknown / excluded | Monitor status |
 |---|---|---|---|---|
@@ -136,3 +136,15 @@ QO-M040 adds derived workspaces over the accepted M030 status and a fixed set of
 - New UI production browser checks remain `UNVERIFIED`; the new desktop, theme, mobile, and zoom rendering was not observed. The owner's previously reported 3/3 checks are documented only as `OWNER_ATTESTATION_ONLY` and do not change earlier mission reports. See `missions/QO-MD002/UI_ACCEPTANCE_REPORT.md` and `OWNER_QA_ACCEPTANCE_ADDENDUM.md`.
 - Source license handling follows the already accepted Binance CC BY-NC-SA 4.0 noncommercial/attribution interpretation. Commercial redistribution, public hosting, and sale are not authorized. No engine repository, registry, restricted result, credential, market collector, or trading path was accessed or changed.
 - Engine source statuses remain unchanged. QO-M060 remains `PARTIAL`; Strategy Replay V1 production allowlists remain empty. QO-MD002 closes `PARTIAL` because browser acceptance is unverified. See `missions/QO-MD002/MISSION_REPORT.md`.
+
+## QO-UX001 — market chart behavior (derived UI only)
+
+| View | Verified behavior | Status and limits |
+|---|---|---|
+| Explore | Full selected UTC date by default; 2×/4× fixed-source-time zoom, bounded pan, selected-candle inspection, overlays, and BTC volume. Statistics are indexed to the selected candle using contiguous prior source rows. | Retrospective display of the verified 864-row MD002 bundle. It does not claim that later candles were available to a historical agent at an earlier time. |
+| Replay | Only the prefix through the cursor supplies candles, overlays, and metrics. Short prefixes fit their visible elapsed time; longer views use at most 288 source-time slots. | Market-history replay only; it is not strategy Replay V1, backtest, order, or PnL evidence. |
+
+- Both modes retain the existing pinned `qo.public-market-multiday.v1` provenance and the unchanged combined normalized-row SHA-256 `8996cf1c50c31dba4a1e06e818b340322d957a0969134f39bef687a79c49a8ab`. Explore and Replay use separate analytics inputs; source JSON, schemas, source allowlists, and engine repositories were not modified.
+- A local `next start` process on 127.0.0.1:3001 began before current HEAD and the `.next` build metadata. That is the best-supported stale-app explanation for the reported one-day `168/288` display, but the screenshot was not attached and its process association is unverified. Owner-operated review uses `npm run dev -- --port 3002`.
+- QO-UX001 automated checks are recorded in `missions/QO-UX001/TEST_VERIFICATION.md`. Browser verification remains `UNVERIFIED`; QO-UX001 closes `PARTIAL` with engineering complete and visual acceptance pending. The Futures Git metadata/index race remains recorded; this mission did not exercise it.
+- Engine workflow/research/runtime remain unchanged, QO-M060 remains `PARTIAL`, Strategy Replay V1 production allowlists remain empty, and source terms remain CC BY-NC-SA 4.0 under the accepted attributed noncommercial local-use interpretation.
