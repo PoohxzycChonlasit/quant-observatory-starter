@@ -1,0 +1,1007 @@
+import { createHash } from "node:crypto";
+
+export const RESEARCH_LAB_SCHEMA = "qo.research-lab-run.v1";
+export const RESEARCH_LAB_REQUEST_SCHEMA = "qo.research-lab-request.v1";
+export const RESEARCH_LAB_CLASSIFICATION = "HYPOTHETICAL_OFFLINE_SIMULATION";
+export const RESEARCH_LAB_STRATEGY_ID = "qo.hypothetical.sma-crossover";
+export const RESEARCH_LAB_STRATEGY_VERSION = "1.0.0";
+export const RESEARCH_LAB_INTERVAL_MS = 300_000;
+export const RESEARCH_LAB_MAX_CANDLES = 8_640;
+export const RESEARCH_LAB_MAX_SWEEP_RUNS = 25;
+export const RESEARCH_LAB_INITIAL_CASH_USDT = 10_000;
+export const RESEARCH_LAB_CATALOG_SHA256 = "a35a007b016bea8829a52cce5e52f8392e8701a8571a6af0a76f36f651aebc28";
+export const RESEARCH_LAB_CANDLE_SHA256 = "ec158529eb32c2a5ccfdee59760ed90ddc9095a80bdc1cf4fe5d15e032e4c8b0";
+
+export const DEFAULT_RESEARCH_LAB_CONFIG = Object.freeze({
+  fast_period: 10,
+  slow_period: 30,
+  position_fraction: 0.1,
+  fee_bps: 10,
+  slippage_bps: 5,
+  max_drawdown_fraction: 0.2,
+});
+
+const CONFIG_KEYS = Object.keys(DEFAULT_RESEARCH_LAB_CONFIG).sort();
+const CANDLE_KEYS = [
+  "source_open_time_ms", "source_close_time_ms", "start_utc", "source_close_utc",
+  "end_utc_exclusive", "open", "high", "low", "close", "volume",
+];
+const FLOAT_CANDLE_KEYS = new Set(["open", "high", "low", "close", "volume"]);
+const RUN_KEYS = [
+  "schema_version", "run_id", "output_sha256", "classification", "dataset_provenance",
+  "strategy", "config", "evaluation_period", "execution_model", "warm_up",
+  "sample_assessment", "metrics", "time_segments", "risk_limit_event", "fills",
+  "unfilled_signal", "daily_equity_curve", "parameter_sensitivity", "fee_slippage_sensitivity",
+].sort();
+const INITIAL_CASH = RESEARCH_LAB_INITIAL_CASH_USDT;
+const EPSILON = 1e-8;
+
+export class ResearchLabModelError extends Error {
+  /** @param {string} code */
+  constructor(code) {
+    super(code);
+    this.name = "ResearchLabModelError";
+    this.code = code;
+  }
+}
+
+/** @param {unknown} value @returns {value is Record<string, any>} */
+function isRecord(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    && (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null);
+}
+
+/** @param {unknown} value @param {string[]} keys @returns {value is Record<string, any>} */
+function hasExactKeys(value, keys) {
+  const expected = [...keys].sort();
+  const actual = isRecord(value) ? Object.keys(value).sort() : [];
+  return isRecord(value)
+    && actual.length === expected.length
+    && actual.every((key, index) => key === expected[index]);
+}
+
+/** @param {unknown} value */
+function isDigest(value) {
+  return typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
+}
+
+/** @param {unknown} value */
+function isCanonicalUtc(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)) return false;
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp) && new Date(timestamp).toISOString() === value;
+}
+
+/** @param {unknown} value */
+export function validateResearchLabConfig(value) {
+  if (!hasExactKeys(value, CONFIG_KEYS)) throw new ResearchLabModelError("RESEARCH_LAB_CONFIG_INVALID");
+  const config = /** @type {Record<string, unknown>} */ (value);
+  if (!Number.isInteger(config.fast_period) || Number(config.fast_period) < 2 || Number(config.fast_period) > 100
+    || !Number.isInteger(config.slow_period) || Number(config.slow_period) < Number(config.fast_period) + 1 || Number(config.slow_period) > 500
+    || !Number.isFinite(config.position_fraction) || Number(config.position_fraction) < 0.01 || Number(config.position_fraction) > 0.25
+    || !Number.isInteger(config.fee_bps) || Number(config.fee_bps) < 0 || Number(config.fee_bps) > 100
+    || !Number.isInteger(config.slippage_bps) || Number(config.slippage_bps) < 0 || Number(config.slippage_bps) > 100
+    || !Number.isFinite(config.max_drawdown_fraction) || Number(config.max_drawdown_fraction) < 0.02 || Number(config.max_drawdown_fraction) > 0.5) {
+    throw new ResearchLabModelError("RESEARCH_LAB_CONFIG_OUT_OF_RANGE");
+  }
+  return /** @type {{fast_period:number,slow_period:number,position_fraction:number,fee_bps:number,slippage_bps:number,max_drawdown_fraction:number}} */ (config);
+}
+
+/** @param {unknown} candles */
+export function validateResearchCandles(candles) {
+  if (!Array.isArray(candles) || candles.length < 4 || candles.length > RESEARCH_LAB_MAX_CANDLES) {
+    throw new ResearchLabModelError("RESEARCH_LAB_CANDLE_COUNT_INVALID");
+  }
+  let previousOpen = null;
+  for (const candle of candles) {
+    if (!hasExactKeys(candle, CANDLE_KEYS)
+      || !Number.isSafeInteger(candle.source_open_time_ms)
+      || !Number.isSafeInteger(candle.source_close_time_ms)
+      || !isCanonicalUtc(candle.start_utc)
+      || !isCanonicalUtc(candle.source_close_utc)
+      || !isCanonicalUtc(candle.end_utc_exclusive)
+      || ![candle.open, candle.high, candle.low, candle.close].every((number) => Number.isFinite(number) && number > 0)
+      || !Number.isFinite(candle.volume) || candle.volume < 0) {
+      throw new ResearchLabModelError("RESEARCH_LAB_CANDLE_INVALID");
+    }
+    const openTime = /** @type {number} */ (candle.source_open_time_ms);
+    if (candle.source_close_time_ms !== openTime + RESEARCH_LAB_INTERVAL_MS - 1
+      || Date.parse(candle.start_utc) !== openTime
+      || Date.parse(candle.source_close_utc) !== candle.source_close_time_ms
+      || Date.parse(candle.end_utc_exclusive) !== openTime + RESEARCH_LAB_INTERVAL_MS
+      || (previousOpen !== null && openTime !== previousOpen + RESEARCH_LAB_INTERVAL_MS)
+      || candle.high < Math.max(candle.open, candle.close)
+      || candle.low > Math.min(candle.open, candle.close)
+      || candle.high < candle.low) {
+      throw new ResearchLabModelError("RESEARCH_LAB_CANDLE_TIME_OR_VALUE_INVALID");
+    }
+    previousOpen = openTime;
+  }
+  return /** @type {Array<Record<string, any>>} */ (candles);
+}
+
+/** @param {Record<string, any>[]} candles */
+function researchCandleDigest(candles) {
+  const canonical = candles.map((candle) => CANDLE_KEYS.map((key) => {
+    const value = candle[key];
+    if (!FLOAT_CANDLE_KEYS.has(key)) return String(value);
+    const bytes = new ArrayBuffer(8);
+    new DataView(bytes).setFloat64(0, /** @type {number} */ (value));
+    return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  }).join("|")).join("\n");
+  return createHash("sha256").update(canonical, "utf8").digest("hex");
+}
+
+/** @param {number[]} values @param {number} period */
+function rollingMean(values, period) {
+  const output = Array(values.length).fill(null);
+  let sum = 0;
+  for (let index = 0; index < values.length; index += 1) {
+    sum += values[index];
+    if (index >= period) sum -= values[index - period];
+    if (index >= period - 1) output[index] = sum / period;
+  }
+  return output;
+}
+
+/** @param {Record<string, any>[]} candles @param {{fast_period:number,slow_period:number}} config */
+export function deriveSmaCrossoverSignals(candles, config) {
+  const rows = validateResearchCandles(candles);
+  const checked = validateResearchLabConfig({ ...DEFAULT_RESEARCH_LAB_CONFIG, ...config });
+  if (rows.length <= checked.slow_period) throw new ResearchLabModelError("RESEARCH_LAB_WARM_UP_INSUFFICIENT");
+  const closes = rows.map((candle) => candle.close);
+  const fast = rollingMean(closes, checked.fast_period);
+  const slow = rollingMean(closes, checked.slow_period);
+  /** @type {Array<{action:"ENTER_LONG"|"EXIT_LONG",signal_index:number,signal_open_time_ms:number,signal_close_time_ms:number,signal_close_utc:string}>} */
+  const signals = [];
+  // The first complete SMA pair establishes state; a crossover requires a prior complete pair.
+  for (let index = checked.slow_period; index < rows.length; index += 1) {
+    const previousFast = fast[index - 1];
+    const previousSlow = slow[index - 1];
+    const currentFast = fast[index];
+    const currentSlow = slow[index];
+    if (![previousFast, previousSlow, currentFast, currentSlow].every(Number.isFinite)) continue;
+    const wasAbove = /** @type {number} */ (previousFast) > /** @type {number} */ (previousSlow);
+    const isAbove = /** @type {number} */ (currentFast) > /** @type {number} */ (currentSlow);
+    if (wasAbove === isAbove) continue;
+    const candle = rows[index];
+    signals.push({
+      action: isAbove ? "ENTER_LONG" : "EXIT_LONG",
+      signal_index: index,
+      signal_open_time_ms: candle.source_open_time_ms,
+      signal_close_time_ms: candle.source_close_time_ms,
+      signal_close_utc: candle.source_close_utc,
+    });
+  }
+  return signals;
+}
+
+/** @param {unknown} value @returns {string} */
+export function canonicalResearchJson(value) {
+  if (Array.isArray(value)) return `[${value.map(canonicalResearchJson).join(",")}]`;
+  if (isRecord(value)) {
+    return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonicalResearchJson(value[key])}`).join(",")}}`;
+  }
+  if (typeof value === "number" && !Number.isFinite(value)) throw new ResearchLabModelError("RESEARCH_LAB_NONFINITE_OUTPUT");
+  const encoded = JSON.stringify(value);
+  if (encoded === undefined) throw new ResearchLabModelError("RESEARCH_LAB_OUTPUT_INVALID");
+  return encoded;
+}
+
+/** @param {unknown} value */
+export function researchSha256(value) {
+  const bytes = typeof value === "string" ? value : canonicalResearchJson(value);
+  return createHash("sha256").update(bytes, "utf8").digest("hex");
+}
+
+/** @param {number} value */
+function rounded(value) {
+  if (!Number.isFinite(value)) throw new ResearchLabModelError("RESEARCH_LAB_NONFINITE_OUTPUT");
+  const scaled = Math.round(value * 1e10) / 1e10;
+  return Object.is(scaled, -0) ? 0 : scaled;
+}
+
+/** @param {Record<string, any>[]} candles @param {ReturnType<typeof validateResearchLabConfig>} config */
+function simulateCore(candles, config) {
+  const signals = deriveSmaCrossoverSignals(candles, config);
+  const signalByIndex = new Map(signals.map((signal) => [signal.signal_index, signal]));
+  const feeRate = config.fee_bps / 10_000;
+  const slippageRate = config.slippage_bps / 10_000;
+  const splitIndex = Math.max(1, Math.floor(candles.length * 0.7));
+  let cash = INITIAL_CASH;
+  let quantity = 0;
+  let totalFees = 0;
+  let runningPeak = INITIAL_CASH;
+  let maxDrawdown = 0;
+  let runningPeakTimestampUtc = candles[0].start_utc;
+  let maxDrawdownPeakTimestampUtc = candles[0].start_utc;
+  let maxDrawdownTroughIndex = 0;
+  let halted = false;
+  let riskLimitEvent = null;
+  let pending = null;
+  let entries = 0;
+  let exits = 0;
+  let barsHeld = 0;
+  let inSamplePeak = INITIAL_CASH;
+  let inSampleMaxDrawdown = 0;
+  let forwardStartEquity = null;
+  let forwardPeak = null;
+  let forwardMaxDrawdown = 0;
+  let previousCloseEquity = INITIAL_CASH;
+  /** @type {Array<Record<string, any>>} */
+  const fills = [];
+  /** @type {number[]} */
+  const closeEquities = [];
+  /** @type {Array<Record<string, any>>} */
+  const dailyCurve = [];
+  let dailyKey = "";
+  let dailyPoint = null;
+
+  for (let index = 0; index < candles.length; index += 1) {
+    const candle = candles[index];
+    if (pending) {
+      const signalCandle = candles[pending.signal_index];
+      if (signalCandle.source_close_time_ms >= candle.source_open_time_ms) {
+        throw new ResearchLabModelError("RESEARCH_LAB_EXECUTION_ORDER_INVALID");
+      }
+      const side = pending.action;
+      const fillPrice = candle.open * (side === "BUY" ? 1 + slippageRate : 1 - slippageRate);
+      if (!(fillPrice > 0) || !Number.isFinite(fillPrice)) throw new ResearchLabModelError("RESEARCH_LAB_FILL_PRICE_INVALID");
+      let filledQuantity = 0;
+      let notional = 0;
+      let fee = 0;
+      if (side === "BUY") {
+        if (quantity > EPSILON || halted) throw new ResearchLabModelError("RESEARCH_LAB_POSITION_STATE_INVALID");
+        const equityAtOpen = cash + quantity * candle.open;
+        const desiredNotional = equityAtOpen * config.position_fraction;
+        const affordableQuantity = cash / (fillPrice * (1 + feeRate));
+        filledQuantity = Math.min(desiredNotional / fillPrice, affordableQuantity);
+        notional = filledQuantity * fillPrice;
+        fee = notional * feeRate;
+        cash -= notional + fee;
+        if (cash < 0 && cash > -EPSILON) cash = 0;
+        quantity += filledQuantity;
+        entries += 1;
+      } else {
+        if (quantity <= EPSILON) throw new ResearchLabModelError("RESEARCH_LAB_POSITION_STATE_INVALID");
+        filledQuantity = quantity;
+        notional = filledQuantity * fillPrice;
+        fee = notional * feeRate;
+        cash += notional - fee;
+        quantity = 0;
+        exits += 1;
+      }
+      totalFees += fee;
+      if (![cash, quantity, totalFees].every(Number.isFinite) || cash < -EPSILON || quantity < -EPSILON) {
+        throw new ResearchLabModelError("RESEARCH_LAB_ACCOUNTING_INVALID");
+      }
+      fills.push({
+        side,
+        reason: pending.reason,
+        signal_timestamp_utc: signalCandle.source_close_utc,
+        signal_open_time_ms: signalCandle.source_open_time_ms,
+        signal_close_time_ms: signalCandle.source_close_time_ms,
+        execution_timestamp_utc: candle.start_utc,
+        execution_open_time_ms: candle.source_open_time_ms,
+        execution_delay_ms: candle.source_open_time_ms - (signalCandle.source_close_time_ms + 1),
+        observed_open_price: rounded(candle.open),
+        hypothetical_fill_price: rounded(fillPrice),
+        quantity: rounded(filledQuantity),
+        notional_usdt: rounded(notional),
+        fee_usdt: rounded(fee),
+      });
+      pending = null;
+    }
+
+    if (quantity > EPSILON) barsHeld += 1;
+    const equity = cash + quantity * candle.close;
+    if (!Number.isFinite(equity) || equity < -EPSILON) throw new ResearchLabModelError("RESEARCH_LAB_ACCOUNTING_INVALID");
+    closeEquities.push(equity);
+    if (equity > runningPeak) {
+      runningPeak = equity;
+      runningPeakTimestampUtc = candle.source_close_utc;
+    }
+    const drawdown = runningPeak > 0 ? Math.max(0, (runningPeak - equity) / runningPeak) : 0;
+    if (drawdown > maxDrawdown) {
+      maxDrawdown = drawdown;
+      maxDrawdownPeakTimestampUtc = runningPeakTimestampUtc;
+      maxDrawdownTroughIndex = index;
+    }
+
+    if (index < splitIndex) {
+      inSamplePeak = Math.max(inSamplePeak, equity);
+      inSampleMaxDrawdown = Math.max(inSampleMaxDrawdown, inSamplePeak > 0 ? (inSamplePeak - equity) / inSamplePeak : 0);
+    } else {
+      if (forwardStartEquity === null) {
+        forwardStartEquity = previousCloseEquity;
+        forwardPeak = previousCloseEquity;
+      }
+      forwardPeak = Math.max(/** @type {number} */ (forwardPeak), equity);
+      forwardMaxDrawdown = Math.max(forwardMaxDrawdown, /** @type {number} */ (forwardPeak) > 0 ? (/** @type {number} */ (forwardPeak) - equity) / /** @type {number} */ (forwardPeak) : 0);
+    }
+
+    if (!halted && quantity > EPSILON && drawdown >= config.max_drawdown_fraction) {
+      halted = true;
+      riskLimitEvent = {
+        status: "TRIGGERED",
+        signal_timestamp_utc: candle.source_close_utc,
+        signal_open_time_ms: candle.source_open_time_ms,
+        signal_close_time_ms: candle.source_close_time_ms,
+        observed_drawdown_fraction: rounded(drawdown),
+        threshold_fraction: config.max_drawdown_fraction,
+        flattening_timing: "NEXT_OBSERVED_CANDLE_OPEN",
+      };
+      pending = { action: "SELL", reason: "MAX_DRAWDOWN_LIMIT", signal_index: index };
+    }
+
+    if (!halted) {
+      const signal = signalByIndex.get(index);
+      if (signal) {
+        if (signal.action === "ENTER_LONG" && quantity <= EPSILON) {
+          pending = { action: "BUY", reason: "SMA_CROSSOVER_UP", signal_index: index };
+        } else if (signal.action === "EXIT_LONG" && quantity > EPSILON) {
+          pending = { action: "SELL", reason: "SMA_CROSSOVER_DOWN", signal_index: index };
+        }
+      }
+    }
+
+    const dateKey = candle.start_utc.slice(0, 10);
+    if (dateKey !== dailyKey && dailyPoint) dailyCurve.push(dailyPoint);
+    dailyKey = dateKey;
+    dailyPoint = {
+      date_utc: dateKey,
+      source_close_time_ms: candle.source_close_time_ms,
+      equity_usdt: rounded(equity),
+      drawdown_fraction: rounded(drawdown),
+    };
+    previousCloseEquity = equity;
+  }
+  if (dailyPoint) dailyCurve.push(dailyPoint);
+
+  const last = candles.at(-1);
+  if (!last) throw new ResearchLabModelError("RESEARCH_LAB_CANDLE_COUNT_INVALID");
+  const endingEquity = cash + quantity * last.close;
+  const pendingSignal = pending ? candles[pending.signal_index] : null;
+  const unfilledSignal = pending && pendingSignal ? {
+    action: pending.action,
+    reason: pending.reason,
+    signal_timestamp_utc: pendingSignal.source_close_utc,
+    signal_open_time_ms: pendingSignal.source_open_time_ms,
+    signal_close_time_ms: pendingSignal.source_close_time_ms,
+    status: "NO_NEXT_OBSERVED_CANDLE",
+  } : null;
+  const inSampleEndingEquity = closeEquities[splitIndex - 1];
+  const baselineEquity = forwardStartEquity ?? inSampleEndingEquity;
+  return {
+    metrics: {
+      initial_equity_usdt: INITIAL_CASH,
+      ending_equity_usdt: rounded(endingEquity),
+      hypothetical_return_fraction: rounded(endingEquity / INITIAL_CASH - 1),
+      max_drawdown_fraction: rounded(maxDrawdown),
+      max_drawdown_peak_timestamp_utc: maxDrawdownPeakTimestampUtc,
+      max_drawdown_trough_timestamp_utc: candles[maxDrawdownTroughIndex].source_close_utc,
+      total_fees_usdt: rounded(totalFees),
+      fill_count: fills.length,
+      entry_count: entries,
+      exit_count: exits,
+      bars_held: barsHeld,
+      final_cash_usdt: rounded(cash),
+      final_position_quantity: rounded(quantity),
+      final_mark_price: rounded(last.close),
+      final_position_value_usdt: rounded(quantity * last.close),
+      open_position_at_period_end: quantity > EPSILON,
+      risk_limit_triggered: halted,
+    },
+    fills,
+    unfilledSignal,
+    dailyCurve,
+    timeSegments: [
+      {
+        id: "EARLIER_IN_SAMPLE_EXPLORATORY",
+        start_timestamp_utc: candles[0].start_utc,
+        end_timestamp_utc: candles[splitIndex - 1].source_close_utc,
+        starting_equity_usdt: INITIAL_CASH,
+        ending_equity_usdt: rounded(inSampleEndingEquity),
+        hypothetical_return_fraction: rounded(inSampleEndingEquity / INITIAL_CASH - 1),
+        max_drawdown_fraction: rounded(inSampleMaxDrawdown),
+      },
+      {
+        id: "FORWARD_SEGMENT_UNSEALED",
+        start_timestamp_utc: candles[splitIndex].start_utc,
+        end_timestamp_utc: last.source_close_utc,
+        starting_equity_usdt: rounded(baselineEquity),
+        ending_equity_usdt: rounded(endingEquity),
+        hypothetical_return_fraction: rounded(baselineEquity > 0 ? endingEquity / baselineEquity - 1 : 0),
+        max_drawdown_fraction: rounded(forwardMaxDrawdown),
+      },
+    ],
+    riskLimitEvent,
+    halted,
+  };
+}
+
+/** Run the bounded hypothetical SMA model without persistence; used by contract tests and fixed-source run creation. */
+/** @param {unknown} rawCandles @param {unknown} rawConfig */
+export function simulateSmaCrossover(rawCandles, rawConfig) {
+  const candles = validateResearchCandles(rawCandles);
+  const config = validateResearchLabConfig(rawConfig);
+  if (candles.length <= config.slow_period) throw new ResearchLabModelError("RESEARCH_LAB_WARM_UP_INSUFFICIENT");
+  return simulateCore(candles, config);
+}
+
+/** @param {Record<string, any>} provenance */
+function validateDatasetProvenance(provenance) {
+  const expectedStart = "2026-09-15T00:00:00.000Z";
+  const expectedEnd = "2026-10-15T00:00:00.000Z";
+  const expectedDates = Array.from({ length: 30 }, (_, index) => new Date(Date.parse(expectedStart) + index * 86_400_000).toISOString().slice(0, 10));
+  if (!hasExactKeys(provenance, [
+    "dataset_id", "catalog_sha256", "normalized_candles_sha256", "source_host", "source_license",
+    "source_use_scope", "symbol", "interval", "period_start_utc", "period_end_utc_exclusive",
+    "observed_rows", "expected_rows", "complete", "source_days",
+  ])
+    || provenance.dataset_id !== "binance-usdm-btcusdt-5m-2026-09-15--2026-10-14"
+    || provenance.catalog_sha256 !== RESEARCH_LAB_CATALOG_SHA256
+    || provenance.normalized_candles_sha256 !== RESEARCH_LAB_CANDLE_SHA256
+    || provenance.source_host !== "data.binance.vision"
+    || provenance.source_license !== "CC BY-NC-SA 4.0"
+    || provenance.source_use_scope !== "ATTRIBUTED_LOCAL_NONCOMMERCIAL_RESEARCH"
+    || provenance.symbol !== "BTCUSDT" || provenance.interval !== "5m"
+    || provenance.observed_rows !== RESEARCH_LAB_MAX_CANDLES
+    || provenance.expected_rows !== RESEARCH_LAB_MAX_CANDLES
+    || provenance.complete !== true
+    || provenance.period_start_utc !== expectedStart
+    || provenance.period_end_utc_exclusive !== expectedEnd
+    || !Array.isArray(provenance.source_days) || provenance.source_days.length !== 30
+    || provenance.source_days.some((day, index) => !hasExactKeys(day, [
+      "date_utc", "status", "archive_url", "archive_sha256", "publisher_checksum_sha256", "checksum_url",
+      "checksum_file_sha256", "normalized_partition_path", "normalized_partition_sha256", "normalized_candles_sha256",
+    ])
+      || day.status !== "AVAILABLE"
+      || day.date_utc !== expectedDates[index]
+      || !isDigest(day.archive_sha256)
+      || day.publisher_checksum_sha256 !== day.archive_sha256
+      || !isDigest(day.checksum_file_sha256)
+      || !isDigest(day.normalized_partition_sha256)
+      || !isDigest(day.normalized_candles_sha256)
+      || day.archive_url !== `https://data.binance.vision/data/futures/um/daily/klines/BTCUSDT/5m/BTCUSDT-5m-${expectedDates[index]}.zip`
+      || day.checksum_url !== `${day.archive_url}.CHECKSUM`
+      || day.normalized_partition_path !== `missions/QO-AC001/data/normalized/${expectedDates[index]}.json`)) {
+    throw new ResearchLabModelError("RESEARCH_LAB_DATASET_NOT_ADMITTED");
+  }
+  return provenance;
+}
+
+/** @param {unknown} catalogResponse */
+export function createResearchDatasetProvenance(catalogResponse) {
+  if (!isRecord(catalogResponse) || catalogResponse.schema_version !== "qo.public-market-catalog-workspace.v1"
+    || catalogResponse.catalog_sha256 !== RESEARCH_LAB_CATALOG_SHA256
+    || typeof catalogResponse.catalog_json !== "string"
+    || !Array.isArray(catalogResponse.candles)) {
+    throw new ResearchLabModelError("RESEARCH_LAB_DATASET_NOT_ADMITTED");
+  }
+  let catalog;
+  try {
+    catalog = JSON.parse(catalogResponse.catalog_json);
+  } catch {
+    throw new ResearchLabModelError("RESEARCH_LAB_DATASET_NOT_ADMITTED");
+  }
+  if (!isRecord(catalog) || catalog.schema_version !== "qo.public-market-catalog.v1"
+    || catalog.dataset_id !== "binance-usdm-btcusdt-5m-2026-09-15--2026-10-14"
+    || catalog.source_status !== "AVAILABLE"
+    || catalog.completeness?.complete !== true
+    || catalog.completeness?.observed_interval_count !== RESEARCH_LAB_MAX_CANDLES
+    || catalog.completeness?.expected_interval_count !== RESEARCH_LAB_MAX_CANDLES
+    || catalog.ingestion?.normalized_candles_sha256 !== RESEARCH_LAB_CANDLE_SHA256
+    || researchSha256(catalogResponse.catalog_json) !== RESEARCH_LAB_CATALOG_SHA256
+    || catalog.days?.length !== 30
+    || catalogResponse.candles.length !== RESEARCH_LAB_MAX_CANDLES) {
+    throw new ResearchLabModelError("RESEARCH_LAB_DATASET_NOT_ADMITTED");
+  }
+  /** @param {Record<string, any>} day */
+  const mapSourceDay = (day) => ({
+    date_utc: day.date_utc,
+    status: day.status,
+    archive_url: day.source?.archive_url,
+    archive_sha256: day.source?.archive_sha256,
+    publisher_checksum_sha256: day.source?.official_sha256,
+      checksum_url: day.source?.checksum_url,
+    checksum_file_sha256: day.source?.checksum_file_sha256,
+      normalized_partition_path: day.ingestion?.day_data_path,
+    normalized_partition_sha256: day.ingestion?.day_data_sha256,
+    normalized_candles_sha256: day.ingestion?.normalized_candles_sha256,
+  });
+  const provenance = {
+    dataset_id: catalog.dataset_id,
+    catalog_sha256: catalogResponse.catalog_sha256,
+    normalized_candles_sha256: catalog.ingestion.normalized_candles_sha256,
+    source_host: catalog.source_policy?.host,
+    source_license: catalog.source_policy?.license,
+    source_use_scope: catalog.source_policy?.use_scope,
+    symbol: catalog.market?.symbol,
+    interval: catalog.resolution?.interval,
+    period_start_utc: new Date(Date.parse(catalog.period.start_utc)).toISOString(),
+    period_end_utc_exclusive: new Date(Date.parse(catalog.period.end_utc_exclusive)).toISOString(),
+    observed_rows: catalog.completeness.observed_interval_count,
+    expected_rows: catalog.completeness.expected_interval_count,
+    complete: catalog.completeness.complete,
+    source_days: catalog.days.map(mapSourceDay),
+  };
+  return validateDatasetProvenance(provenance);
+}
+
+/** @param {Record<string, any>[]} candles @param {Record<string, any>} provenance @param {unknown} rawConfig */
+export function createResearchRun(candles, provenance, rawConfig) {
+  const rows = validateResearchCandles(candles);
+  const dataset = validateDatasetProvenance(provenance);
+  const config = validateResearchLabConfig(rawConfig);
+  if (researchCandleDigest(rows) !== dataset.normalized_candles_sha256) {
+    throw new ResearchLabModelError("RESEARCH_LAB_DATASET_CANDLE_DIGEST_INVALID");
+  }
+  const firstCandle = rows[0];
+  const lastCandle = rows[rows.length - 1];
+  if (rows.length !== RESEARCH_LAB_MAX_CANDLES
+    || !firstCandle || !lastCandle
+    || firstCandle.start_utc !== dataset.period_start_utc
+    || lastCandle.end_utc_exclusive !== dataset.period_end_utc_exclusive) {
+    throw new ResearchLabModelError("RESEARCH_LAB_EVALUATION_PERIOD_INVALID");
+  }
+  if (rows.length <= config.slow_period) throw new ResearchLabModelError("RESEARCH_LAB_WARM_UP_INSUFFICIENT");
+
+  const base = simulateCore(rows, config);
+  const parameterSensitivity = [];
+  const candidates = [
+    { parameter: "fast_period", value: Math.max(2, config.fast_period - 2) },
+    { parameter: "fast_period", value: Math.min(100, config.fast_period + 2) },
+    { parameter: "slow_period", value: Math.max(3, config.slow_period - 5) },
+    { parameter: "slow_period", value: Math.min(500, config.slow_period + 5) },
+  ];
+  for (const candidate of candidates) {
+    const variant = { ...config, [candidate.parameter]: candidate.value };
+    if (variant.fast_period >= variant.slow_period) {
+      parameterSensitivity.push({
+        parameter: candidate.parameter,
+        value: candidate.value,
+        status: "BLOCKED",
+        reason_code: "FAST_PERIOD_MUST_BE_LESS_THAN_SLOW_PERIOD",
+      });
+      continue;
+    }
+    const result = simulateCore(rows, validateResearchLabConfig(variant));
+    parameterSensitivity.push({
+      parameter: candidate.parameter,
+      value: candidate.value,
+      status: "AVAILABLE",
+      fast_period: variant.fast_period,
+      slow_period: variant.slow_period,
+      hypothetical_return_fraction: result.metrics.hypothetical_return_fraction,
+      max_drawdown_fraction: result.metrics.max_drawdown_fraction,
+      fill_count: result.metrics.fill_count,
+    });
+  }
+
+  /** @param {number} baseValue */
+  const makeBpsGrid = (baseValue) => [...new Set([Math.max(0, baseValue - 5), baseValue, Math.min(100, baseValue + 5)])].sort((left, right) => left - right);
+  const feeGrid = makeBpsGrid(config.fee_bps);
+  const slippageGrid = makeBpsGrid(config.slippage_bps);
+  const feeSlippageSensitivity = [];
+  for (const feeBps of feeGrid) {
+    for (const slippageBps of slippageGrid) {
+      const variant = { ...config, fee_bps: feeBps, slippage_bps: slippageBps };
+      const result = simulateCore(rows, validateResearchLabConfig(variant));
+      feeSlippageSensitivity.push({
+        fee_bps: feeBps,
+        slippage_bps: slippageBps,
+        status: "AVAILABLE",
+        hypothetical_return_fraction: result.metrics.hypothetical_return_fraction,
+        max_drawdown_fraction: result.metrics.max_drawdown_fraction,
+        total_fees_usdt: result.metrics.total_fees_usdt,
+        fill_count: result.metrics.fill_count,
+      });
+    }
+  }
+  if (1 + parameterSensitivity.filter((row) => row.status === "AVAILABLE").length + feeSlippageSensitivity.length > RESEARCH_LAB_MAX_SWEEP_RUNS) {
+    throw new ResearchLabModelError("RESEARCH_LAB_SWEEP_BOUND_EXCEEDED");
+  }
+
+  const strategy = {
+    id: RESEARCH_LAB_STRATEGY_ID,
+    version: RESEARCH_LAB_STRATEGY_VERSION,
+    name: "Long-only simple moving average crossover",
+    hypothesis: "A fast close-price SMA crossing above the slow close-price SMA enters a hypothetical long position; a downward cross exits it.",
+    signal_rule: "Compare fast and slow simple means of completed closes. Enter on previous fast <= previous slow and current fast > current slow; exit on previous fast > previous slow and current fast <= current slow.",
+    initial_state: "FLAT; the first complete SMA pair establishes state and does not itself create a signal.",
+  };
+  const executionModel = {
+    decision_point: "COMPLETED_CANDLE_CLOSE",
+    model_version: "qo.research-lab-simulator/1.0.0",
+    execution_point: "NEXT_OBSERVED_CANDLE_OPEN",
+    same_candle_close_fills: false,
+    gap_policy: "REJECT_NONCONTIGUOUS_INPUT",
+    signal_to_fill_order: "PENDING_FILL_AT_NEXT_OPEN_THEN_CLOSE_MARK_THEN_RISK_CHECK_THEN_NEW_SIGNAL",
+    position_sizing: "At entry, target position notional is the configured fraction of cash equity marked at the next candle open; position is long-only and cash-funded with fees included in affordability.",
+    fee_model: "Configured basis points charged on each hypothetical fill notional.",
+    slippage_model: "Configured adverse basis points applied to next observed open; adjusted fill may fall outside that candle's OHLC range.",
+    drawdown_model: "Close-marked peak-to-trough equity drawdown; threshold schedules a full exit at the next observed candle open and permanently halts new entries. It is a trigger, not a guaranteed maximum loss.",
+    period_end: "Any remaining position is marked at the final observed close. No same-close liquidation or liquidation fee is invented.",
+    numeric_convention: "IEEE-754 binary64 during calculations; displayed and persisted numeric outputs rounded to 10 decimal places.",
+  };
+  const evaluationPeriod = {
+    start_utc: dataset.period_start_utc,
+    end_utc_exclusive: dataset.period_end_utc_exclusive,
+    observed_candle_count: rows.length,
+    interval_ms: RESEARCH_LAB_INTERVAL_MS,
+  };
+  const warmUp = {
+    rule: "Require a full slow_period of completed closes. The first complete pair establishes state; the first crossover comparison requires one additional completed close.",
+    bars_required: config.slow_period + 1,
+    first_complete_sma_timestamp_utc: rows[config.slow_period - 1].source_close_utc,
+    earliest_crossover_comparison_timestamp_utc: rows[config.slow_period].source_close_utc,
+    signals_during_warm_up: 0,
+  };
+  const sampleAssessment = {
+    status: "EXPLORATORY_NO_VALIDATION_CLAIM",
+    instrument_count: 1,
+    interval: "5m",
+    calendar_days: 30,
+    in_sample_definition: "Earlier 70% of the fixed chronological sample, measured from initial cash through its final close.",
+    forward_segment_definition: "Final 30% begins from equity at the prior candle close; holdings and strategy state carry across the boundary.",
+    forward_segment_status: "UNSEALED_NOT_INDEPENDENTLY_VALIDATED",
+    caveat: "This visible segment may influence human parameter selection and is not a sealed out-of-sample test. No parameter is automatically selected or called validated.",
+    ohlcv_limitations: [
+      "OHLCV does not establish bid/ask spread, order-book depth, queue position, latency, funding, liquidations, or intrabar path.",
+      "Fees and slippage are configurable assumptions, not venue-specific execution evidence; adjusted fill prices may fall outside the observed candle range.",
+      "The 30-day single-instrument sample is short and cannot support profitability or deployment claims.",
+      "Final open holdings are marked at the final close without hypothetical exit costs.",
+    ],
+  };
+  const identity = {
+    classification: RESEARCH_LAB_CLASSIFICATION,
+    dataset_id: dataset.dataset_id,
+    catalog_sha256: dataset.catalog_sha256,
+    normalized_candles_sha256: dataset.normalized_candles_sha256,
+    period_start_utc: dataset.period_start_utc,
+    period_end_utc_exclusive: dataset.period_end_utc_exclusive,
+    strategy_id: strategy.id,
+    strategy_version: strategy.version,
+    config,
+    execution_model: executionModel,
+    split_policy: sampleAssessment,
+  };
+  const output = {
+    classification: RESEARCH_LAB_CLASSIFICATION,
+    dataset_provenance: dataset,
+    strategy,
+    config,
+    evaluation_period: evaluationPeriod,
+    execution_model: executionModel,
+    warm_up: warmUp,
+    sample_assessment: sampleAssessment,
+    metrics: base.metrics,
+    time_segments: base.timeSegments,
+    risk_limit_event: base.riskLimitEvent,
+    fills: base.fills,
+    unfilled_signal: base.unfilledSignal,
+    daily_equity_curve: base.dailyCurve,
+    parameter_sensitivity: parameterSensitivity,
+    fee_slippage_sensitivity: feeSlippageSensitivity,
+  };
+  const runId = researchSha256(identity);
+  const run = {
+    schema_version: RESEARCH_LAB_SCHEMA,
+    run_id: runId,
+    output_sha256: researchSha256(output),
+    ...output,
+  };
+  if (!validateResearchRun(run)) throw new ResearchLabModelError("RESEARCH_LAB_OUTPUT_INVALID");
+  return run;
+}
+
+/** @param {unknown} value */
+export function validateResearchRun(value) {
+  if (!hasExactKeys(value, RUN_KEYS) || value.schema_version !== RESEARCH_LAB_SCHEMA
+    || value.classification !== RESEARCH_LAB_CLASSIFICATION || !isDigest(value.run_id) || !isDigest(value.output_sha256)
+    || !isRecord(value.dataset_provenance) || !isRecord(value.strategy) || !isRecord(value.config)
+    || !isRecord(value.evaluation_period) || !isRecord(value.execution_model) || !isRecord(value.warm_up)
+    || !isRecord(value.sample_assessment) || !isRecord(value.metrics) || !Array.isArray(value.time_segments)
+    || !Array.isArray(value.fills) || !(value.unfilled_signal === null || isRecord(value.unfilled_signal))
+    || !Array.isArray(value.daily_equity_curve) || !Array.isArray(value.parameter_sensitivity)
+    || !Array.isArray(value.fee_slippage_sensitivity)
+    || value.fills.length > RESEARCH_LAB_MAX_CANDLES
+    || value.daily_equity_curve.length > 30
+    || !validateStoredDigest(value)) return false;
+  try {
+    validateDatasetProvenance(value.dataset_provenance);
+    validateResearchLabConfig(value.config);
+    return validateResearchRunDetails(value);
+  } catch {
+    return false;
+  }
+}
+
+/** @param {unknown} value */
+function isFiniteNumber(value) {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+/** @param {number} left @param {number} right */
+function approximatelyEqual(left, right) {
+  return Math.abs(left - right) <= 1e-7 * Math.max(1, Math.abs(left), Math.abs(right));
+}
+
+/** @param {Record<string, any>} run */
+function validateResearchRunDetails(run) {
+  const config = run.config;
+  const startMs = Date.parse("2026-09-15T00:00:00.000Z");
+  const periodEndMs = Date.parse("2026-10-15T00:00:00.000Z");
+  const splitIndex = Math.floor(RESEARCH_LAB_MAX_CANDLES * 0.7);
+  const expectedStrategy = {
+    id: RESEARCH_LAB_STRATEGY_ID,
+    version: RESEARCH_LAB_STRATEGY_VERSION,
+    name: "Long-only simple moving average crossover",
+    hypothesis: "A fast close-price SMA crossing above the slow close-price SMA enters a hypothetical long position; a downward cross exits it.",
+    signal_rule: "Compare fast and slow simple means of completed closes. Enter on previous fast <= previous slow and current fast > current slow; exit on previous fast > previous slow and current fast <= current slow.",
+    initial_state: "FLAT; the first complete SMA pair establishes state and does not itself create a signal.",
+  };
+  const expectedExecutionModel = {
+    decision_point: "COMPLETED_CANDLE_CLOSE",
+    model_version: "qo.research-lab-simulator/1.0.0",
+    execution_point: "NEXT_OBSERVED_CANDLE_OPEN",
+    same_candle_close_fills: false,
+    gap_policy: "REJECT_NONCONTIGUOUS_INPUT",
+    signal_to_fill_order: "PENDING_FILL_AT_NEXT_OPEN_THEN_CLOSE_MARK_THEN_RISK_CHECK_THEN_NEW_SIGNAL",
+    position_sizing: "At entry, target position notional is the configured fraction of cash equity marked at the next candle open; position is long-only and cash-funded with fees included in affordability.",
+    fee_model: "Configured basis points charged on each hypothetical fill notional.",
+    slippage_model: "Configured adverse basis points applied to next observed open; adjusted fill may fall outside that candle's OHLC range.",
+    drawdown_model: "Close-marked peak-to-trough equity drawdown; threshold schedules a full exit at the next observed candle open and permanently halts new entries. It is a trigger, not a guaranteed maximum loss.",
+    period_end: "Any remaining position is marked at the final observed close. No same-close liquidation or liquidation fee is invented.",
+    numeric_convention: "IEEE-754 binary64 during calculations; displayed and persisted numeric outputs rounded to 10 decimal places.",
+  };
+  const expectedSampleAssessment = {
+    status: "EXPLORATORY_NO_VALIDATION_CLAIM",
+    instrument_count: 1,
+    interval: "5m",
+    calendar_days: 30,
+    in_sample_definition: "Earlier 70% of the fixed chronological sample, measured from initial cash through its final close.",
+    forward_segment_definition: "Final 30% begins from equity at the prior candle close; holdings and strategy state carry across the boundary.",
+    forward_segment_status: "UNSEALED_NOT_INDEPENDENTLY_VALIDATED",
+    caveat: "This visible segment may influence human parameter selection and is not a sealed out-of-sample test. No parameter is automatically selected or called validated.",
+    ohlcv_limitations: [
+      "OHLCV does not establish bid/ask spread, order-book depth, queue position, latency, funding, liquidations, or intrabar path.",
+      "Fees and slippage are configurable assumptions, not venue-specific execution evidence; adjusted fill prices may fall outside the observed candle range.",
+      "The 30-day single-instrument sample is short and cannot support profitability or deployment claims.",
+      "Final open holdings are marked at the final close without hypothetical exit costs.",
+    ],
+  };
+  if (canonicalResearchJson(run.strategy) !== canonicalResearchJson(expectedStrategy)
+    || canonicalResearchJson(run.execution_model) !== canonicalResearchJson(expectedExecutionModel)
+    || canonicalResearchJson(run.sample_assessment) !== canonicalResearchJson(expectedSampleAssessment)
+    || !hasExactKeys(run.evaluation_period, ["start_utc", "end_utc_exclusive", "observed_candle_count", "interval_ms"])
+    || run.evaluation_period.start_utc !== "2026-09-15T00:00:00.000Z"
+    || run.evaluation_period.end_utc_exclusive !== "2026-10-15T00:00:00.000Z"
+    || run.evaluation_period.observed_candle_count !== RESEARCH_LAB_MAX_CANDLES
+    || run.evaluation_period.interval_ms !== RESEARCH_LAB_INTERVAL_MS
+    || !hasExactKeys(run.warm_up, ["rule", "bars_required", "first_complete_sma_timestamp_utc", "earliest_crossover_comparison_timestamp_utc", "signals_during_warm_up"])
+    || run.warm_up.rule !== "Require a full slow_period of completed closes. The first complete pair establishes state; the first crossover comparison requires one additional completed close."
+    || run.warm_up.bars_required !== config.slow_period + 1
+    || run.warm_up.first_complete_sma_timestamp_utc !== new Date(startMs + (config.slow_period - 1) * RESEARCH_LAB_INTERVAL_MS + RESEARCH_LAB_INTERVAL_MS - 1).toISOString()
+    || run.warm_up.earliest_crossover_comparison_timestamp_utc !== new Date(startMs + config.slow_period * RESEARCH_LAB_INTERVAL_MS + RESEARCH_LAB_INTERVAL_MS - 1).toISOString()
+    || run.warm_up.signals_during_warm_up !== 0) return false;
+
+  const metricKeys = [
+    "initial_equity_usdt", "ending_equity_usdt", "hypothetical_return_fraction", "max_drawdown_fraction",
+    "max_drawdown_peak_timestamp_utc", "max_drawdown_trough_timestamp_utc", "total_fees_usdt", "fill_count",
+    "entry_count", "exit_count", "bars_held", "final_cash_usdt", "final_position_quantity", "final_mark_price",
+    "final_position_value_usdt", "open_position_at_period_end", "risk_limit_triggered",
+  ];
+  if (!hasExactKeys(run.metrics, metricKeys)
+    || !["initial_equity_usdt", "ending_equity_usdt", "hypothetical_return_fraction", "max_drawdown_fraction", "total_fees_usdt", "final_cash_usdt", "final_position_quantity", "final_mark_price", "final_position_value_usdt"].every((key) => isFiniteNumber(run.metrics[key]))
+    || run.metrics.initial_equity_usdt !== INITIAL_CASH
+    || run.metrics.ending_equity_usdt <= 0
+    || run.metrics.hypothetical_return_fraction <= -1
+    || run.metrics.max_drawdown_fraction < 0 || run.metrics.max_drawdown_fraction > 1
+    || run.metrics.total_fees_usdt < 0 || run.metrics.final_cash_usdt < 0
+    || run.metrics.final_position_quantity < 0 || run.metrics.final_mark_price <= 0 || run.metrics.final_position_value_usdt < 0
+    || !Number.isSafeInteger(run.metrics.fill_count) || run.metrics.fill_count !== run.fills.length
+    || !Number.isSafeInteger(run.metrics.entry_count) || !Number.isSafeInteger(run.metrics.exit_count)
+    || !Number.isSafeInteger(run.metrics.bars_held) || run.metrics.bars_held < 0 || run.metrics.bars_held > RESEARCH_LAB_MAX_CANDLES
+    || typeof run.metrics.open_position_at_period_end !== "boolean" || typeof run.metrics.risk_limit_triggered !== "boolean"
+    || !isCanonicalUtc(run.metrics.max_drawdown_peak_timestamp_utc) || !isCanonicalUtc(run.metrics.max_drawdown_trough_timestamp_utc)
+    || !approximatelyEqual(run.metrics.hypothetical_return_fraction, run.metrics.ending_equity_usdt / INITIAL_CASH - 1)
+    || !approximatelyEqual(run.metrics.final_position_value_usdt, run.metrics.final_position_quantity * run.metrics.final_mark_price)
+    || !approximatelyEqual(run.metrics.ending_equity_usdt, run.metrics.final_cash_usdt + run.metrics.final_position_value_usdt)
+    || run.metrics.open_position_at_period_end !== (run.metrics.final_position_quantity > EPSILON)) return false;
+
+  if (run.time_segments.length !== 2) return false;
+  const segmentKeys = ["id", "start_timestamp_utc", "end_timestamp_utc", "starting_equity_usdt", "ending_equity_usdt", "hypothetical_return_fraction", "max_drawdown_fraction"];
+  const [inSample, forward] = run.time_segments;
+  if (!hasExactKeys(inSample, segmentKeys) || !hasExactKeys(forward, segmentKeys)
+    || inSample.id !== "EARLIER_IN_SAMPLE_EXPLORATORY" || forward.id !== "FORWARD_SEGMENT_UNSEALED"
+    || inSample.start_timestamp_utc !== new Date(startMs).toISOString()
+    || inSample.end_timestamp_utc !== new Date(startMs + splitIndex * RESEARCH_LAB_INTERVAL_MS - 1).toISOString()
+    || forward.start_timestamp_utc !== new Date(startMs + splitIndex * RESEARCH_LAB_INTERVAL_MS).toISOString()
+    || forward.end_timestamp_utc !== new Date(periodEndMs - 1).toISOString()
+    || ![inSample, forward].every((segment) => ["starting_equity_usdt", "ending_equity_usdt", "hypothetical_return_fraction", "max_drawdown_fraction"].every((key) => isFiniteNumber(segment[key])))
+    || [inSample, forward].some((segment) => segment.starting_equity_usdt <= 0 || segment.ending_equity_usdt <= 0
+      || segment.hypothetical_return_fraction <= -1 || segment.max_drawdown_fraction < 0 || segment.max_drawdown_fraction > 1)) return false;
+  if (!approximatelyEqual(inSample.starting_equity_usdt, INITIAL_CASH)
+    || !approximatelyEqual(inSample.ending_equity_usdt, forward.starting_equity_usdt)
+    || !approximatelyEqual(forward.ending_equity_usdt, run.metrics.ending_equity_usdt)
+    || !approximatelyEqual(inSample.hypothetical_return_fraction, inSample.ending_equity_usdt / INITIAL_CASH - 1)
+    || !approximatelyEqual(forward.hypothetical_return_fraction, forward.starting_equity_usdt > 0 ? forward.ending_equity_usdt / forward.starting_equity_usdt - 1 : 0)
+    || !approximatelyEqual((1 + inSample.hypothetical_return_fraction) * (1 + forward.hypothetical_return_fraction), 1 + run.metrics.hypothetical_return_fraction)) return false;
+
+  let state = "FLAT";
+  let fees = 0;
+  let cash = INITIAL_CASH;
+  let heldQuantity = 0;
+  let previousExecution = -1;
+  let entryCount = 0;
+  let exitCount = 0;
+  for (const fill of run.fills) {
+    if (!hasExactKeys(fill, [
+      "side", "reason", "signal_timestamp_utc", "signal_open_time_ms", "signal_close_time_ms", "execution_timestamp_utc",
+      "execution_open_time_ms", "execution_delay_ms", "observed_open_price", "hypothetical_fill_price", "quantity",
+      "notional_usdt", "fee_usdt",
+    ]) || !["BUY", "SELL"].includes(fill.side)
+      || !["SMA_CROSSOVER_UP", "SMA_CROSSOVER_DOWN", "MAX_DRAWDOWN_LIMIT"].includes(fill.reason)
+      || !Number.isSafeInteger(fill.signal_open_time_ms) || !Number.isSafeInteger(fill.signal_close_time_ms)
+      || !Number.isSafeInteger(fill.execution_open_time_ms) || fill.signal_close_time_ms !== fill.signal_open_time_ms + RESEARCH_LAB_INTERVAL_MS - 1
+      || fill.execution_open_time_ms !== fill.signal_close_time_ms + 1 || fill.execution_delay_ms !== 0
+      || fill.execution_open_time_ms <= previousExecution || fill.signal_open_time_ms < startMs
+      || (fill.signal_open_time_ms - startMs) % RESEARCH_LAB_INTERVAL_MS !== 0
+      || fill.execution_open_time_ms < startMs + RESEARCH_LAB_INTERVAL_MS || fill.execution_open_time_ms >= periodEndMs
+      || fill.signal_timestamp_utc !== new Date(fill.signal_close_time_ms).toISOString()
+      || fill.execution_timestamp_utc !== new Date(fill.execution_open_time_ms).toISOString()
+      || !["observed_open_price", "hypothetical_fill_price", "quantity", "notional_usdt", "fee_usdt"].every((key) => isFiniteNumber(fill[key]))
+      || fill.observed_open_price <= 0 || fill.hypothetical_fill_price <= 0 || fill.quantity <= 0 || fill.notional_usdt <= 0 || fill.fee_usdt < 0
+      || !approximatelyEqual(fill.hypothetical_fill_price, rounded(fill.observed_open_price * (fill.side === "BUY" ? 1 + config.slippage_bps / 10_000 : 1 - config.slippage_bps / 10_000)))
+      || !approximatelyEqual(fill.notional_usdt, fill.quantity * fill.hypothetical_fill_price)
+      || !approximatelyEqual(fill.fee_usdt, fill.notional_usdt * config.fee_bps / 10_000)) return false;
+    previousExecution = fill.execution_open_time_ms;
+    fees += fill.fee_usdt;
+    if (fill.side === "BUY") {
+      if (state !== "FLAT" || fill.reason !== "SMA_CROSSOVER_UP") return false;
+      state = "LONG";
+      heldQuantity = fill.quantity;
+      cash -= fill.notional_usdt + fill.fee_usdt;
+      entryCount += 1;
+    } else {
+      if (state !== "LONG" || !["SMA_CROSSOVER_DOWN", "MAX_DRAWDOWN_LIMIT"].includes(fill.reason)
+        || !approximatelyEqual(fill.quantity, heldQuantity)) return false;
+      state = "FLAT";
+      heldQuantity = 0;
+      cash += fill.notional_usdt - fill.fee_usdt;
+      exitCount += 1;
+    }
+    if (cash < -1e-6) return false;
+  }
+  if (state === "LONG" !== run.metrics.open_position_at_period_end
+    || !approximatelyEqual(heldQuantity, run.metrics.final_position_quantity)
+    || !approximatelyEqual(Math.max(0, cash), run.metrics.final_cash_usdt)
+    || !approximatelyEqual(fees, run.metrics.total_fees_usdt)
+    || entryCount !== run.metrics.entry_count || exitCount !== run.metrics.exit_count) return false;
+
+  if (run.risk_limit_event !== null) {
+    const event = run.risk_limit_event;
+    if (!hasExactKeys(event, ["status", "signal_timestamp_utc", "signal_open_time_ms", "signal_close_time_ms", "observed_drawdown_fraction", "threshold_fraction", "flattening_timing"])
+      || event.status !== "TRIGGERED" || event.flattening_timing !== "NEXT_OBSERVED_CANDLE_OPEN"
+      || !Number.isSafeInteger(event.signal_open_time_ms) || event.signal_close_time_ms !== event.signal_open_time_ms + RESEARCH_LAB_INTERVAL_MS - 1
+      || event.signal_open_time_ms < startMs || event.signal_open_time_ms >= periodEndMs
+      || (event.signal_open_time_ms - startMs) % RESEARCH_LAB_INTERVAL_MS !== 0
+      || event.signal_timestamp_utc !== new Date(event.signal_close_time_ms).toISOString()
+      || !isFiniteNumber(event.observed_drawdown_fraction) || event.observed_drawdown_fraction < config.max_drawdown_fraction
+      || event.observed_drawdown_fraction > run.metrics.max_drawdown_fraction
+      || event.threshold_fraction !== config.max_drawdown_fraction || !run.metrics.risk_limit_triggered) return false;
+  } else if (run.metrics.risk_limit_triggered || run.fills.some(/** @param {Record<string, any>} fill */ (fill) => fill.reason === "MAX_DRAWDOWN_LIMIT")) return false;
+  if (run.metrics.risk_limit_triggered !== (run.risk_limit_event !== null)) return false;
+
+  if (run.unfilled_signal !== null) {
+    const signal = run.unfilled_signal;
+    if (!hasExactKeys(signal, ["action", "reason", "signal_timestamp_utc", "signal_open_time_ms", "signal_close_time_ms", "status"])
+      || !["BUY", "SELL"].includes(signal.action) || !["SMA_CROSSOVER_UP", "SMA_CROSSOVER_DOWN", "MAX_DRAWDOWN_LIMIT"].includes(signal.reason)
+      || signal.status !== "NO_NEXT_OBSERVED_CANDLE" || signal.signal_open_time_ms !== periodEndMs - RESEARCH_LAB_INTERVAL_MS
+      || signal.signal_close_time_ms !== periodEndMs - 1 || signal.signal_timestamp_utc !== new Date(periodEndMs - 1).toISOString()
+      || (signal.action === "BUY" && signal.reason !== "SMA_CROSSOVER_UP")
+      || (signal.action === "SELL" && !["SMA_CROSSOVER_DOWN", "MAX_DRAWDOWN_LIMIT"].includes(signal.reason))) return false;
+    if ((signal.action === "BUY" && (run.metrics.open_position_at_period_end || run.metrics.risk_limit_triggered))
+      || (signal.action === "SELL" && !run.metrics.open_position_at_period_end)) return false;
+  }
+  if (run.metrics.risk_limit_triggered) {
+    const flatten = run.fills.find(/** @param {Record<string, any>} fill */ (fill) => fill.reason === "MAX_DRAWDOWN_LIMIT");
+    if (flatten) {
+      if (run.fills.at(-1) !== flatten || run.unfilled_signal !== null
+        || flatten.signal_open_time_ms !== run.risk_limit_event.signal_open_time_ms
+        || flatten.signal_close_time_ms !== run.risk_limit_event.signal_close_time_ms) return false;
+    } else if (run.risk_limit_event.signal_close_time_ms !== periodEndMs - 1
+      || run.unfilled_signal?.reason !== "MAX_DRAWDOWN_LIMIT"
+      || run.unfilled_signal.signal_open_time_ms !== run.risk_limit_event.signal_open_time_ms) return false;
+  }
+
+  if (run.daily_equity_curve.length !== 30) return false;
+  for (let index = 0; index < run.daily_equity_curve.length; index += 1) {
+    const point = run.daily_equity_curve[index];
+    const dayStart = startMs + index * 86_400_000;
+    if (!hasExactKeys(point, ["date_utc", "source_close_time_ms", "equity_usdt", "drawdown_fraction"])
+      || point.date_utc !== new Date(dayStart).toISOString().slice(0, 10)
+      || point.source_close_time_ms !== dayStart + 86_400_000 - 1
+      || !isFiniteNumber(point.equity_usdt) || point.equity_usdt <= 0
+      || !isFiniteNumber(point.drawdown_fraction) || point.drawdown_fraction < 0 || point.drawdown_fraction > 1) return false;
+  }
+  if (!approximatelyEqual(run.daily_equity_curve.at(-1).equity_usdt, run.metrics.ending_equity_usdt)) return false;
+
+  const parameterGrid = [
+    { parameter: "fast_period", value: Math.max(2, config.fast_period - 2) },
+    { parameter: "fast_period", value: Math.min(100, config.fast_period + 2) },
+    { parameter: "slow_period", value: Math.max(3, config.slow_period - 5) },
+    { parameter: "slow_period", value: Math.min(500, config.slow_period + 5) },
+  ];
+  if (run.parameter_sensitivity.length !== parameterGrid.length) return false;
+  for (let index = 0; index < parameterGrid.length; index += 1) {
+    const candidate = parameterGrid[index];
+    const result = run.parameter_sensitivity[index];
+    if (!isRecord(result) || result.parameter !== candidate.parameter || result.value !== candidate.value) return false;
+    if (config.fast_period >= config.slow_period) return false;
+    const candidateConfig = { ...config, [candidate.parameter]: candidate.value };
+    if (candidateConfig.fast_period >= candidateConfig.slow_period) {
+      if (!hasExactKeys(result, ["parameter", "value", "status", "reason_code"]) || result.status !== "BLOCKED" || result.reason_code !== "FAST_PERIOD_MUST_BE_LESS_THAN_SLOW_PERIOD") return false;
+    } else if (!hasExactKeys(result, ["parameter", "value", "status", "fast_period", "slow_period", "hypothetical_return_fraction", "max_drawdown_fraction", "fill_count"])
+      || result.status !== "AVAILABLE" || result.fast_period !== candidateConfig.fast_period || result.slow_period !== candidateConfig.slow_period
+      || !isFiniteNumber(result.hypothetical_return_fraction) || !isFiniteNumber(result.max_drawdown_fraction)
+      || !Number.isSafeInteger(result.fill_count) || result.fill_count < 0 || result.fill_count > RESEARCH_LAB_MAX_CANDLES) return false;
+  }
+  /** @param {number} baseValue */
+  const makeBpsGrid = (baseValue) => [...new Set([Math.max(0, baseValue - 5), baseValue, Math.min(100, baseValue + 5)])].sort((left, right) => left - right);
+  const feeGrid = makeBpsGrid(config.fee_bps);
+  const slippageGrid = makeBpsGrid(config.slippage_bps);
+  if (run.fee_slippage_sensitivity.length !== feeGrid.length * slippageGrid.length) return false;
+  let gridIndex = 0;
+  for (const feeBps of feeGrid) {
+    for (const slippageBps of slippageGrid) {
+      const row = run.fee_slippage_sensitivity[gridIndex];
+      if (!hasExactKeys(row, ["fee_bps", "slippage_bps", "status", "hypothetical_return_fraction", "max_drawdown_fraction", "total_fees_usdt", "fill_count"])
+        || row.fee_bps !== feeBps || row.slippage_bps !== slippageBps || row.status !== "AVAILABLE"
+        || !isFiniteNumber(row.hypothetical_return_fraction) || !isFiniteNumber(row.max_drawdown_fraction)
+        || !isFiniteNumber(row.total_fees_usdt) || row.total_fees_usdt < 0
+        || !Number.isSafeInteger(row.fill_count) || row.fill_count < 0 || row.fill_count > RESEARCH_LAB_MAX_CANDLES) return false;
+      gridIndex += 1;
+    }
+  }
+  return true;
+}
+
+/** @param {Record<string, any>} run */
+function validateStoredDigest(run) {
+  try {
+    const output = Object.fromEntries(Object.entries(run).filter(([key]) => !["schema_version", "run_id", "output_sha256"].includes(key)));
+    if (researchSha256(output) !== run.output_sha256) return false;
+    const expectedId = researchSha256({
+      classification: run.classification,
+      dataset_id: run.dataset_provenance.dataset_id,
+      catalog_sha256: run.dataset_provenance.catalog_sha256,
+      normalized_candles_sha256: run.dataset_provenance.normalized_candles_sha256,
+      period_start_utc: run.evaluation_period.start_utc,
+      period_end_utc_exclusive: run.evaluation_period.end_utc_exclusive,
+      strategy_id: run.strategy.id,
+      strategy_version: run.strategy.version,
+      config: run.config,
+      execution_model: run.execution_model,
+      split_policy: run.sample_assessment,
+    });
+    return expectedId === run.run_id;
+  } catch {
+    return false;
+  }
+}
+
+/** @param {Record<string, any>} run */
+export function summarizeResearchRun(run) {
+  if (!validateResearchRun(run)) throw new ResearchLabModelError("RESEARCH_LAB_STORED_RUN_INVALID");
+  return {
+    run_id: run.run_id,
+    output_sha256: run.output_sha256,
+    dataset_id: run.dataset_provenance.dataset_id,
+    config: run.config,
+    evaluation_period: run.evaluation_period,
+    metrics: run.metrics,
+  };
+}

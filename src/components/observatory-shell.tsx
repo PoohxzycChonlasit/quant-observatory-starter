@@ -22,6 +22,7 @@ import { deriveIncidents } from "@/lib/diagnostics-model.js";
 import IncidentCenter from "@/components/incident-center";
 import MissionCenter, { type MissionCenterReadState } from "@/components/mission-center";
 import MarketDataExplorer from "@/components/market-data-explorer";
+import ResearchLabWorkspace from "@/components/research-lab-workspace";
 import ResearchWorkspaces, { type ReportIndexReadState } from "@/components/research-workspaces";
 import {
   DEFAULT_DISPLAY_PREFERENCES,
@@ -43,6 +44,7 @@ type SectionId =
   | "overview"
   | "terminal"
   | "replay"
+  | "research-lab"
   | "analytics"
   | "journal"
   | "incidents"
@@ -140,6 +142,7 @@ const NAV_ITEMS: { id: SectionId; label: string; icon: string }[] = [
   { id: "overview", label: "Overview", icon: "▦" },
   { id: "terminal", label: "Trading Terminal", icon: "⌁" },
   { id: "replay", label: "Replay & Backtest", icon: "▷" },
+  { id: "research-lab", label: "Research Lab", icon: "⌁" },
   { id: "analytics", label: "Analytics", icon: "⌖" },
   { id: "journal", label: "Trade Journal", icon: "≡" },
   { id: "incidents", label: "Incidents", icon: "△" },
@@ -164,6 +167,11 @@ const SECTION_COPY: Record<SectionId, { title: string; kicker: string; descripti
     title: "Replay & Backtest",
     kicker: "SOURCE-BOUND RESEARCH",
     description: "No accepted replay or backtest artifact is available in the current source inventory.",
+  },
+  "research-lab": {
+    title: "Research Lab",
+    kicker: "HYPOTHETICAL OFFLINE SIMULATION",
+    description: "Run explicit experiments against the pinned historical market sample. Results are hypothetical, local, and separate from engine status and Strategy Replay.",
   },
   analytics: {
     title: "Analytics",
@@ -804,6 +812,7 @@ export default function ObservatoryShell() {
 
   function renderSectionContent() {
     if (section === "market-data") return <MarketDataExplorer />;
+    if (section === "research-lab") return <ResearchLabWorkspace />;
     if (section === "terminal") {
       return (
         <section className="terminal-workspace" aria-label="Read-only research terminal">

@@ -178,3 +178,12 @@ QO-FW001 makes no change to the three source-project integrations represented ab
 
 - The calculation implementation is `src/lib/market-research-analytics.js`; the separately labelled Analytics block is `src/components/market-analytics-summary.tsx`. The report displays the pinned catalog digest and links to Market Data source details. Full formulas, warm-up behavior, units, numerical checks, and source boundaries are specified in `docs/contracts/MARKET_RESEARCH_ANALYTICS_V1.md`.
 - Focused tests exercise percentiles and formulas, boundary windows, gaps, UTC grouping, no-lookahead prefixes, catalog-wide counts, invalid data, and the row limit. Exact results are in `missions/QO-AC001/MARKET_ANALYTICS_REPORT.md`. This work did not access or modify an engine repository or activate a feed; production Strategy Replay V1 allowlists remain empty.
+
+## QO-AC001 Mission 3 — offline hypothetical Research Lab
+
+| Input | Derived view | Status and limits |
+|---|---|---|
+| The exact pinned 30-day Binance USD-M Futures BTCUSDT 5m catalog above. Run provenance embeds the catalog/candle digests and all 30 daily source/archive/checksum/normalized-partition references. | `qo.research-lab-run.v1`: one bounded long-only SMA crossover simulator, completed-close signal and next-observed-open fill semantics, hypothetical fees/slippage, cash sizing, close-marked drawdown trigger, explicit split/sensitivity, and deterministic run/output hashes. | `HYPOTHETICAL_OFFLINE_SIMULATION` only. This is not realized PnL, an engine backtest, live result, current market state, or Strategy Replay V1 evidence. Stored runs are local self-consistency artifacts, not signed/tamper-proof records. Engine source identities and metrics are unchanged; production Replay V1 allowlists remain empty. Visual/browser acceptance remains unverified. |
+
+- The Lab reads only the fixed catalog adapter and writes only to the Observatory-local bounded `.qo-runtime/research-lab/runs/` store. Requests cannot supply a source, path, candle set, engine strategy, or network endpoint. Contract, tests, example hashes, and limits are in `docs/contracts/RESEARCH_LAB_V1.md` and `missions/QO-AC001/RESEARCH_LAB_VERIFICATION.md`.
+- Tests cover deterministic calculation, timing/no-lookahead, risk and accounting semantics, schema drift, changed/missing/malformed data, and bounded persistence. No source engine repository, protected outcome, credential, collector, order path, or additional market host was accessed or changed.

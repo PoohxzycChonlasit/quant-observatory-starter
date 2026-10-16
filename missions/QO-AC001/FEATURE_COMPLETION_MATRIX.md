@@ -38,3 +38,16 @@ The baseline classifications above are preserved as historical audit findings. C
 | Market Data workspace using catalog source | `IMPLEMENTED_UNVERIFIED` | Fixed-path no-store API, strict catalog/data checks, 30-day date selection, evidence details, loading/missing/error states; typecheck and lint pass. | No screenshot, keyboard-only, 375px, 125% zoom, or production browser evidence in this mission. |
 | Engine reports and project source states | `WORKING_VERIFIED` (carried forward within prior evidence) | Existing accepted integration matrix and M020/M030/M070 evidence. | This public market catalog does not change engine source identities, workflow/research/runtime status, or source freshness. |
 | Strategy Replay V1 | `SOURCE_BLOCKED` | Existing `missions/QO-M060/SOURCE_ELIGIBILITY_MATRIX.md` and empty production allowlists. | Public market history is not admitted as engine strategy replay evidence. |
+
+## Campaign progress — after Mission 3
+
+The baseline classifications above remain a historical Mission 0 inventory. Current campaign classifications below reflect only the bounded evidence added through Mission 3.
+
+| Capability | Current campaign status | Evidence | Remaining limit |
+|---|---|---|---|
+| 30-day public historical market catalog | `WORKING_VERIFIED` | `docs/contracts/PUBLIC_MARKET_CATALOG_V1.md`; fixed pinned catalog and 30 normalized partitions. | Attributed CC BY-NC-SA 4.0 local noncommercial use only; browser visual evidence remains pending. |
+| Descriptive market analytics | `WORKING_VERIFIED` | `docs/contracts/MARKET_RESEARCH_ANALYTICS_V1.md`; 8,640-row catalog and causal calculation tests. | This is market history only; browser visual evidence remains pending. |
+| Offline hypothetical Research Lab | `WORKING_VERIFIED` | `docs/contracts/RESEARCH_LAB_V1.md`; `missions/QO-AC001/RESEARCH_LAB_VERIFICATION.md`; deterministic run and nested-schema/integrity tests. | One fixed SMA hypothesis and 30-day sample; forward segment is unsealed; run hashes are unkeyed; browser visuals remain unverified. |
+| Engine evidence readiness | `INCOMPLETE` | Mission 4 is active; no source-neutral v1 contract or approval manifest has been accepted yet. | Do not open engine paths or imply a live adapter. |
+| Strategy Replay V1 | `SOURCE_BLOCKED` | `missions/QO-M060/SOURCE_ELIGIBILITY_MATRIX.md`; production allowlists remain empty. | Public market and hypothetical Lab outputs are not eligible engine replay evidence. |
+| Engine runtime, research outcomes and engine performance | `SOURCE_BLOCKED` / `UNKNOWN` by field | Accepted source contracts and the existing Integration Matrix. | No new source access or source evidence was used in Missions 1–3. |
