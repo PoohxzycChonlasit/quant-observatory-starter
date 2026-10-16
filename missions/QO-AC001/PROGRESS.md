@@ -3,9 +3,9 @@
 ## Current checkpoint
 
 - Campaign: `QO-AUTONOMOUS-COMPLETION-001`, active and owner-authorized through Missions 0–9.
-- Current mission: Mission 2 — advanced descriptive market analytics.
-- Git: `main` at `6ae4a2fc0f674496eef9ea2889b58c2ff1f8a76f`; clean immediately after Mission 1 commit.
-- Completed campaign commits: Mission 0 `aa44c7af14133c1c4a763ef77deda7acdbe03b1e`; Mission 1 `6ae4a2fc0f674496eef9ea2889b58c2ff1f8a76f`.
+- Current mission: Mission 3 — isolated hypothetical Research Lab.
+- Git: branch `main`; Mission 2 implementation commit `38869d550ba02d29816f1f9f64024622ffd8653d`. This progress checkpoint is a follow-up documentation commit; verify current HEAD after it.
+- Completed campaign commits: Mission 0 `aa44c7af14133c1c4a763ef77deda7acdbe03b1e`; Mission 1 `6ae4a2fc0f674496eef9ea2889b58c2ff1f8a76f`; Mission 2 `38869d550ba02d29816f1f9f64024622ffd8653d`.
 - The accepted 30-day catalog is fixed to Binance USD-M Futures BTCUSDT 5-minute public history for 2026-09-15 through 2026-10-14 UTC. Its 30 daily partitions contain 8,640 source rows with zero missing intervals; catalog SHA-256 is `a35a007b016bea8829a52cce5e52f8392e8701a8571a6af0a76f36f651aebc28`.
 - The app reads only the exact pinned catalog and fixed daily partitions. No live source, engine repository, order path, or collector is enabled. Replay V1 source allowlists remain empty.
 
@@ -17,6 +17,8 @@
 - Fixed the existing analytics row ceiling at 8,640 so the 30-day Explore/Replay prefixes work; formulas and row semantics were unchanged. Added a bound and late-cursor no-lookahead regression test.
 - Independent read-only review found and the integrator fixed missing-partition misclassification, undefined static-archive `STALE`, and the future zero-row state path. Runtime admission for a partial catalog remains intentionally blocked until its exact digest is reviewed and pinned.
 - Mission 1 report: `missions/QO-AC001/DATA_CATALOG_REPORT.md`; schema: `docs/contracts/PUBLIC_MARKET_CATALOG_V1.md`.
+- Mission 2 is committed as `38869d5`. Added `qo.market-research-analytics.v1`, strict 8,640-row bounds, causal return/volatility/market-price drawdown/volume calculations, daily and UTC-hour comparisons, complete 15m/1h aggregates, numerical validation, and a distinct market-only Analytics block. Engine metrics remain `UNKNOWN` and Strategy Replay V1 allowlists remain empty.
+- Mission 2 contract/report: `docs/contracts/MARKET_RESEARCH_ANALYTICS_V1.md` and `missions/QO-AC001/MARKET_ANALYTICS_REPORT.md`. Project status, integration matrix, reporting contract, feature matrix, and campaign plan are updated.
 
 ## Verification
 
@@ -27,7 +29,9 @@
 - `npm run lint` — PASS.
 - `npm run typecheck` — PASS.
 - `git diff --cached --check` — PASS before Mission 1 commit.
-- No full `npm test`, production build, or browser visual check has been run in this campaign checkpoint. Mission 9 retains full regression/build commands. Browser automation remains restricted; screenshots, keyboard walkthrough, mobile 375px, and 125% zoom are unverified.
+- Mission 2 `node --test tests/market-research-analytics.test.mjs tests/market-analytics.test.mjs tests/public-market-catalog.test.mjs tests/public-market-multiday-contract.test.mjs` — PASS, 39/39.
+- Mission 2 `npm run typecheck` — PASS; `npm run lint` — PASS; `git diff --cached --check` — PASS before commit `38869d5`.
+- No full `npm test` or production build has been run in this campaign checkpoint. Mission 9 retains full regression/build commands. Browser automation remains restricted; screenshots, keyboard walkthrough, Light/Dark visual review, mobile 375px, and 125% zoom are unverified.
 
 ## Known limits and risks
 
@@ -38,9 +42,9 @@
 - A `next start` process on loopback port 3003 was observed during earlier preflight with build ownership unverified and left untouched. Recheck current listener identity and the isolated `scripts/qo-local.mjs` output target before any build/start operation; never stop an unknown process or overwrite its output.
 - CC BY-NC-SA 4.0 data is for attributed local noncommercial research only.
 
-## Mission 2 next executable step
+## Mission 3 next executable step
 
-Inspect the Analytics workspace and current chart contracts, then implement a separate pure, bounded market-summary module over admitted catalog rows. Start with documented log-return and rolling volatility comparisons, trailing market-price drawdown, range/volume summaries, daily aggregation, return/volatility distributions, and UTC hour-of-day comparisons. Keep every result causal to its selected prefix; label drawdown as market-price drawdown, never portfolio drawdown. Add formula/unit/window/initialization/gap/numeric-stability/timezone/no-lookahead tests before wiring concise interactive comparisons into the existing Analytics workspace.
+Mission 2 is closed for engineering acceptance; visual acceptance remains a later UX task. Mission 3 is now active. Read its campaign-specific requirements before implementation, then build the isolated deterministic hypothetical Research Lab with next-observable-price timing, explicit fees/slippage/risk/limit semantics, reproducibility evidence, and no connection to engines, Strategy Replay, orders, or live/paper execution.
 
 ## Remaining campaign sequence
 
@@ -50,4 +54,4 @@ Mission 2 quant analytics → Mission 3 isolated hypothetical Research Lab → M
 
 - No task-owned network request, build, or server process is running at this checkpoint.
 - The earlier port-3003 listener was not stopped. Verify its current identity before any build or startup activity.
-- The two read-only reviewers completed; no delegated writer or overlapping edit is active.
+- Three read-only reviewers completed; no delegated writer or overlapping edit is active.
