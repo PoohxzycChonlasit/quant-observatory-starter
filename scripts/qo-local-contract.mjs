@@ -1,4 +1,6 @@
 import { createServer } from "node:net";
+import { lstat, mkdir, realpath } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SOURCE_HEAD_PATTERN = /^[0-9a-f]{40,64}$/i;
@@ -13,6 +15,71 @@ export class LocalRunnerContractError extends Error {
     this.name = "LocalRunnerContractError";
     this.code = code;
   }
+}
+
+/**
+ * Verify a fixed direct child directory stays inside the canonical repository root.
+ * Missing children are permitted unless create=true; creation is non-recursive.
+ * @param {string} rootPath
+ * @param {string} directoryPath
+ * @param {{ create?: boolean }} [options]
+ * @returns {Promise<boolean>} whether the directory exists after validation
+ */
+export async function ensureFixedDirectory(rootPath, directoryPath, { create = false } = {}) {
+  const root = resolve(rootPath);
+  const directory = resolve(directoryPath);
+  const isSamePath = (left, right) => {
+    const normalize = (value) => value.replace(/\\/g, "/").replace(/\/+$/, "");
+    const normalizedLeft = normalize(left);
+    const normalizedRight = normalize(right);
+    return process.platform === "win32"
+      ? normalizedLeft.toLocaleLowerCase("en-US") === normalizedRight.toLocaleLowerCase("en-US")
+      : normalizedLeft === normalizedRight;
+  };
+  if (!isSamePath(dirname(directory), root)) throw new LocalRunnerContractError("LOCAL_FIXED_DIRECTORY_UNSAFE");
+
+  const verifyRoot = async () => {
+    let rootInfo;
+    try {
+      rootInfo = await lstat(root);
+      if (rootInfo.isSymbolicLink() || !rootInfo.isDirectory() || !isSamePath(await realpath(root), root)) {
+        throw new LocalRunnerContractError("LOCAL_FIXED_DIRECTORY_UNSAFE");
+      }
+    } catch (error) {
+      if (error instanceof LocalRunnerContractError) throw error;
+      throw new LocalRunnerContractError("LOCAL_FIXED_DIRECTORY_UNSAFE");
+    }
+  };
+
+  await verifyRoot();
+  let directoryInfo;
+  try {
+    directoryInfo = await lstat(directory);
+  } catch (error) {
+    if (error?.code !== "ENOENT") throw new LocalRunnerContractError("LOCAL_FIXED_DIRECTORY_UNSAFE");
+    if (!create) return false;
+    try {
+      await mkdir(directory);
+    } catch (createError) {
+      if (createError?.code !== "EEXIST") throw new LocalRunnerContractError("LOCAL_FIXED_DIRECTORY_UNSAFE");
+    }
+    await verifyRoot();
+    try {
+      directoryInfo = await lstat(directory);
+    } catch {
+      throw new LocalRunnerContractError("LOCAL_FIXED_DIRECTORY_UNSAFE");
+    }
+  }
+  if (directoryInfo.isSymbolicLink() || !directoryInfo.isDirectory()) {
+    throw new LocalRunnerContractError("LOCAL_FIXED_DIRECTORY_UNSAFE");
+  }
+  try {
+    if (!isSamePath(await realpath(directory), directory)) throw new LocalRunnerContractError("LOCAL_FIXED_DIRECTORY_UNSAFE");
+  } catch (error) {
+    if (error instanceof LocalRunnerContractError) throw error;
+    throw new LocalRunnerContractError("LOCAL_FIXED_DIRECTORY_UNSAFE");
+  }
+  return true;
 }
 
 /** @param {unknown} value @param {string[]} expectedKeys */

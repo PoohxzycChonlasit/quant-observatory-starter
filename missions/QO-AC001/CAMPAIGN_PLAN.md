@@ -28,7 +28,7 @@ Each workstream is planned for a 60–90 minute implementation/verification slic
 | 4 | Engine evidence readiness | Source-neutral versioned contracts and an approval manifest; no new engine path or fabricated adapter. | Complete; implementation commit `aabd3ad`; contract/tests/report committed, source adapters unchanged, engine instances remain blocked/unknown. |
 | 5 | Workspace integration | Connect Overview, Terminal, Replay, Analytics, Journal, Incidents, Missions, Reports, Market Data and Settings with truthful loading/error/empty states. | Complete; `WORKSPACE_INTEGRATION_REPORT.md` records implementation and limits. |
 | 6 | Local operations | Improve safe Windows launch, build identity, readiness/shutdown, lock recovery, and bounded local data backup/restore. | PARTIAL; implementation and isolated production launch verified, but the root workspace is blocked by its pre-existing legacy runner on port 3003. See `LOCAL_STORAGE_OPERATIONS_REPORT.md`. |
-| 7 | Reliability, security and UX | Fix reproducible defects, retain the locked pixel-inspired design and verify security, keyboard and responsive behavior where tooling allows. | Pending |
+| 7 | Reliability, security and UX | Fix reproducible defects, retain the locked pixel-inspired design and verify security, keyboard and responsive behavior where tooling allows. | PARTIAL; fixed-directory guard and accessibility semantics updated; browser acceptance unavailable. See `RELIABILITY_SECURITY_UX_REPORT.md`. |
 | 8 | End-to-end acceptance | Deterministic checks for the 12 requested workflows; keep source-blocked and unobserved browser claims explicit. | Pending |
 | 9 | Release candidate | Required regression commands, reproducible local build/launcher evidence, clean `main`, operating guide, final limitations and handoff. | Pending |
 
@@ -36,7 +36,7 @@ Dependencies follow this order unless an upstream feature is genuinely blocked; 
 
 ## Current checkpoint — 2026-10-17
 
-Mission 6 committed the foreground launcher, fixed build identity/readiness, safe stale-lock handling, Research Lab backup/restore, and merged local-note restore. The isolated runner passed production startup, identity, same-origin restore, cross-origin rejection, and terminal shutdown checks. The root repository's legacy runner and listener remain active and untouched; its legacy lock cannot be auto-recovered. Continue with independent Mission 7 work, and keep final root build output untouched until that runner exits.
+Mission 6 committed the foreground launcher, fixed build identity/readiness, safe stale-lock handling, Research Lab backup/restore, and merged local-note restore. The isolated runner passed production startup, identity, same-origin restore, cross-origin rejection, and terminal shutdown checks. Mission 7 added fixed-directory validation for launcher locks/logs and Next output, accessible selected-state and scroll-region semantics, and a fixed Reports entry for the M7 report. Focused tests, lint, and typecheck pass. Mission 7 closes PARTIAL because browser and visual acceptance are unavailable. The root repository's legacy runner and listener remain active and untouched; its legacy lock cannot be auto-recovered. Continue with Mission 8, and keep final root build output untouched until that runner exits.
 
 ## Invariants
 

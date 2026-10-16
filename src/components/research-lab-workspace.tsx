@@ -531,7 +531,7 @@ export default function ResearchLabWorkspace() {
         {readState.status === "loading" ? <p className="research-lab-copy">Reading locally saved research manifests…</p> : null}
         {index?.store.status === "error" ? <p className="research-lab-state-note">Saved runs could not be validated ({index.store.reason_code ?? "RESEARCH_LAB_STORE_READ_FAILED"}). The store is not treated as empty.</p> : null}
         {index?.store.status === "empty" ? <p className="research-lab-copy">EMPTY — no saved Research Lab runs are present in the Observatory-local store.</p> : null}
-        {runs.length > 0 ? <div className="research-lab-table-scroll" tabIndex={0} aria-label="Scroll saved run comparison table">
+        {runs.length > 0 ? <div className="research-lab-table-scroll" role="region" tabIndex={0} aria-label="Scroll saved run comparison table">
           <table className="research-lab-table"><thead><tr><th>RUN ID</th><th>SMA FAST / SLOW</th><th>FEE / SLIPPAGE</th><th>HYPOTHETICAL RETURN</th><th>MAX DRAWDOWN</th><th>FILLS</th><th>MANIFEST</th></tr></thead><tbody>
             {runs.map((run) => <tr key={run.run_id}>
               <td><button type="button" className="research-lab-run-link" onClick={() => void openRun(run.run_id)}>{run.run_id.slice(0, 12)}…</button></td>
@@ -572,21 +572,21 @@ function RunDetail({ run }: { run: ResearchRun }) {
       <p className="research-lab-caveat">The portfolio curve is a hypothetical close-marked simulation. It is separate from market-price drawdown and from all engine metrics. No trading action occurred.</p>
 
       <div className="research-lab-detail-grid">
-        <section><h3>Chronological sample distinction</h3><div className="research-lab-table-scroll" tabIndex={0} aria-label="Scroll sample segment table"><table className="research-lab-table research-lab-compact-table"><thead><tr><th>SEGMENT</th><th>STARTING EQUITY</th><th>ENDING EQUITY</th><th>RETURN</th><th>MAX DRAWDOWN</th></tr></thead><tbody>
+        <section><h3>Chronological sample distinction</h3><div className="research-lab-table-scroll" role="region" tabIndex={0} aria-label="Scroll sample segment table"><table className="research-lab-table research-lab-compact-table"><thead><tr><th>SEGMENT</th><th>STARTING EQUITY</th><th>ENDING EQUITY</th><th>RETURN</th><th>MAX DRAWDOWN</th></tr></thead><tbody>
           {run.time_segments.map((segment) => <tr key={segment.id}><th>{segment.id.replaceAll("_", " ")}</th><td>{formatNumber(segment.starting_equity_usdt)} USDT</td><td>{formatNumber(segment.ending_equity_usdt)} USDT</td><td>{formatPercent(segment.hypothetical_return_fraction)}</td><td>{formatPercent(segment.max_drawdown_fraction)}</td></tr>)}
         </tbody></table></div><p>{run.sample_assessment.caveat}</p></section>
 
-        <section><h3>Nearby parameter sensitivity</h3><div className="research-lab-table-scroll" tabIndex={0} aria-label="Scroll parameter sensitivity table"><table className="research-lab-table research-lab-compact-table"><thead><tr><th>VARIATION</th><th>PERIODS</th><th>RETURN</th><th>DRAWDOWN</th><th>STATUS</th></tr></thead><tbody>
+        <section><h3>Nearby parameter sensitivity</h3><div className="research-lab-table-scroll" role="region" tabIndex={0} aria-label="Scroll parameter sensitivity table"><table className="research-lab-table research-lab-compact-table"><thead><tr><th>VARIATION</th><th>PERIODS</th><th>RETURN</th><th>DRAWDOWN</th><th>STATUS</th></tr></thead><tbody>
           {run.parameter_sensitivity.map((row, index) => <tr key={`${row.parameter}-${row.value}-${index}`}><th>{row.parameter} ± local change</th><td>{row.fast_period ?? run.config.fast_period} / {row.slow_period ?? run.config.slow_period}</td><td>{row.status === "AVAILABLE" ? formatPercent(row.hypothetical_return_fraction) : "—"}</td><td>{row.status === "AVAILABLE" ? formatPercent(row.max_drawdown_fraction) : "—"}</td><td>{row.status}</td></tr>)}
         </tbody></table></div><p>One factor changes at a time. Infeasible combinations stay BLOCKED; no variant is ranked or selected as validated.</p></section>
       </div>
 
-      <section className="research-lab-sensitivity"><h3>Fee and slippage sensitivity · basis points</h3><div className="research-lab-table-scroll" tabIndex={0} aria-label="Scroll fee and slippage sensitivity table"><table className="research-lab-table research-lab-compact-table"><thead><tr><th>FEE</th><th>SLIPPAGE</th><th>HYPOTHETICAL RETURN</th><th>DRAWDOWN</th><th>FEES PAID</th></tr></thead><tbody>
+      <section className="research-lab-sensitivity"><h3>Fee and slippage sensitivity · basis points</h3><div className="research-lab-table-scroll" role="region" tabIndex={0} aria-label="Scroll fee and slippage sensitivity table"><table className="research-lab-table research-lab-compact-table"><thead><tr><th>FEE</th><th>SLIPPAGE</th><th>HYPOTHETICAL RETURN</th><th>DRAWDOWN</th><th>FEES PAID</th></tr></thead><tbody>
         {run.fee_slippage_sensitivity.map((row, index) => <tr key={`${row.fee_bps}-${row.slippage_bps}-${index}`}><td>{row.fee_bps}</td><td>{row.slippage_bps}</td><td>{formatPercent(row.hypothetical_return_fraction)}</td><td>{formatPercent(row.max_drawdown_fraction)}</td><td>{formatNumber(row.total_fees_usdt)} USDT</td></tr>)}
       </tbody></table></div></section>
 
       <section className="research-lab-fills"><h3>Latest hypothetical fills <small>({run.fills.length} total; showing at most 12)</small></h3>
-        {lastFills.length > 0 ? <div className="research-lab-table-scroll" tabIndex={0} aria-label="Scroll latest hypothetical fills"><table className="research-lab-table research-lab-compact-table"><thead><tr><th>SIDE / REASON</th><th>SIGNAL CLOSE</th><th>NEXT OPEN</th><th>OPEN → FILL</th><th>QUANTITY</th><th>FEE</th></tr></thead><tbody>
+        {lastFills.length > 0 ? <div className="research-lab-table-scroll" role="region" tabIndex={0} aria-label="Scroll latest hypothetical fills"><table className="research-lab-table research-lab-compact-table"><thead><tr><th>SIDE / REASON</th><th>SIGNAL CLOSE</th><th>NEXT OPEN</th><th>OPEN → FILL</th><th>QUANTITY</th><th>FEE</th></tr></thead><tbody>
           {lastFills.map((fill, index) => <tr key={`${fill.execution_open_time_ms}-${index}`}><th>{fill.side} / {fill.reason}</th><td>{displayUtc(fill.signal_timestamp_utc)}</td><td>{displayUtc(fill.execution_timestamp_utc)}</td><td>{formatNumber(fill.observed_open_price, 4)} → {formatNumber(fill.hypothetical_fill_price, 4)}</td><td>{formatNumber(fill.quantity, 6)}</td><td>{formatNumber(fill.fee_usdt)} USDT</td></tr>)}
         </tbody></table></div> : <p>EMPTY — no hypothetical fills were generated under this fixed hypothesis.</p>}
         {run.unfilled_signal ? <p className="research-lab-state-note">Final signal remains unfilled: {run.unfilled_signal.status}. No next observed candle exists inside the fixed period.</p> : null}

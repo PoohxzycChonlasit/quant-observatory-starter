@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, open, readFile, lstat, realpath, rename, unlink, writeFile } from "node:fs/promises";
+import { open, readFile, lstat, realpath, rename, unlink, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import {
   LocalRunnerContractError,
+  ensureFixedDirectory,
   matchesDevelopmentRunnerIdentity,
   matchesProductionRunnerIdentity,
   reserveLoopbackPort,
@@ -19,6 +20,7 @@ const LOCK_PATH = join(RUNTIME_DIR, "active-runner.json");
 const EVENT_LOG_PATH = join(RUNTIME_DIR, "runner-events.jsonl");
 const MAX_EVENT_LOG_BYTES = 256 * 1024;
 const DIST_DIR = join(ROOT, ".next-qo-full-web");
+const DEV_DIST_DIR = join(ROOT, ".next-qo-dev");
 const MANIFEST_PATH = join(DIST_DIR, "qo-build-manifest.json");
 const NEXT_BUILD_ID_PATH = join(DIST_DIR, "BUILD_ID");
 const NEXT_CLI = join(ROOT, "node_modules", "next", "dist", "bin", "next");
@@ -83,7 +85,7 @@ async function appendOperationEvent(event, command, port, resultCode) {
   let temporary = null;
   let handle;
   try {
-    await mkdir(RUNTIME_DIR, { recursive: true });
+    await ensureFixedDirectory(ROOT, RUNTIME_DIR, { create: true });
     let prior = Buffer.alloc(0);
     try {
       const info = await lstat(EVENT_LOG_PATH);
@@ -125,7 +127,7 @@ async function appendOperationEvent(event, command, port, resultCode) {
 }
 
 async function acquireLock(command, port) {
-  await mkdir(RUNTIME_DIR, { recursive: true });
+  await ensureFixedDirectory(ROOT, RUNTIME_DIR, { create: true });
   const identity = randomUUID();
   const lock = {
     schema_version: "qo.local-runner-lock.v1",
@@ -157,11 +159,15 @@ async function acquireLock(command, port) {
   await handle.close();
   return async () => {
     try {
-      const current = JSON.parse(await readFile(LOCK_PATH, "utf8"));
-      if (current.identity === identity) {
-        await unlink(LOCK_PATH);
-        return true;
-      }
+      await ensureFixedDirectory(ROOT, RUNTIME_DIR);
+      const currentBytes = await readStableFile(LOCK_PATH, 8192, "LOCAL_RUNNER_LOCK_INVALID");
+      const current = validateLocalRunnerLock(JSON.parse(currentBytes.toString("utf8")));
+      if (current.identity !== identity) return false;
+      const latestBytes = await readStableFile(LOCK_PATH, 8192, "LOCAL_RUNNER_LOCK_INVALID");
+      if (!latestBytes.equals(currentBytes)) return false;
+      await ensureFixedDirectory(ROOT, RUNTIME_DIR);
+      await unlink(LOCK_PATH);
+      return true;
     } catch {}
     return false;
   };
@@ -267,6 +273,7 @@ async function readStableFile(path, maximumBytes, failureCode) {
 }
 
 async function writeBuildManifest(buildId, source, port) {
+  if (!await ensureFixedDirectory(ROOT, DIST_DIR)) throw new LocalRunnerContractError("LOCAL_BUILD_MANIFEST_INVALID");
   const manifest = {
     schema_version: "qo.local-build.v1",
     build_id: buildId,
@@ -281,6 +288,7 @@ async function writeBuildManifest(buildId, source, port) {
 }
 
 async function readBuildManifest() {
+  if (!await ensureFixedDirectory(ROOT, DIST_DIR)) throw new LocalRunnerContractError("LOCAL_BUILD_MANIFEST_INVALID");
   let manifest;
   try {
     manifest = JSON.parse((await readStableFile(MANIFEST_PATH, 8192, "LOCAL_BUILD_MANIFEST_INVALID")).toString("utf8"));
@@ -324,6 +332,7 @@ async function findProcessesUsingLocalNext() {
 }
 
 async function assertBuildOutputUnused() {
+  await ensureFixedDirectory(ROOT, DIST_DIR);
   const processes = await findProcessesUsingLocalNext();
   if (processes.length > 0) {
     throw new Error("A Node process still references this repository's fixed Next.js CLI; the production output was left untouched.");
@@ -347,7 +356,9 @@ async function readRunnerStatus(requestedPort) {
   let lock = null;
   let lockStatus = "ABSENT";
   try {
-    const raw = await readFile(LOCK_PATH, "utf8");
+    const runtimeExists = await ensureFixedDirectory(ROOT, RUNTIME_DIR);
+    if (!runtimeExists) throw Object.assign(new Error("No runtime directory"), { code: "ENOENT" });
+    const raw = (await readStableFile(LOCK_PATH, 8192, "LOCAL_RUNNER_LOCK_INVALID")).toString("utf8");
     try {
       lock = validateLocalRunnerLock(JSON.parse(raw));
       lockStatus = "VALID";
@@ -379,7 +390,8 @@ async function recoverStaleLock() {
   let raw;
   let lock;
   try {
-    raw = await readFile(LOCK_PATH, "utf8");
+    await ensureFixedDirectory(ROOT, RUNTIME_DIR);
+    raw = (await readStableFile(LOCK_PATH, 8192, "LOCAL_RUNNER_LOCK_INVALID")).toString("utf8");
     lock = validateLocalRunnerLock(JSON.parse(raw));
   } catch (error) {
     if (error?.code === "ENOENT") throw new Error("No new-schema runner lock exists to recover. Legacy or malformed locks require manual process and listener inspection.");
@@ -391,11 +403,12 @@ async function recoverStaleLock() {
   if (nextProcesses.length > 0) throw new Error("A process still references this repository's fixed Next.js CLI; no lock was removed.");
   if (lock.port > 0 && await portState(lock.port) !== "FREE") throw new Error(`Port ${lock.port} is occupied or unverifiable; no lock was removed.`);
 
+  await ensureFixedDirectory(ROOT, RUNTIME_DIR);
   const before = await lstat(LOCK_PATH);
   if (before.isSymbolicLink() || !before.isFile() || !samePath(await realpath(LOCK_PATH), LOCK_PATH)) {
     throw new Error("The fixed runner lock path is unsafe; no lock was removed.");
   }
-  const current = await readFile(LOCK_PATH, "utf8");
+  const current = (await readStableFile(LOCK_PATH, 8192, "LOCAL_RUNNER_LOCK_INVALID")).toString("utf8");
   const after = await lstat(LOCK_PATH);
   if (current !== raw || before.size !== after.size || before.mtimeMs !== after.mtimeMs || before.ino !== after.ino) {
     throw new Error("The runner lock changed during recovery; no lock was removed.");
@@ -406,6 +419,7 @@ async function recoverStaleLock() {
     throw new Error("Runner identity or port state changed during recovery; no lock was removed.");
   }
   if ((await findProcessesUsingLocalNext()).length > 0) throw new Error("A Next.js process appeared during recovery; no lock was removed.");
+  await ensureFixedDirectory(ROOT, RUNTIME_DIR);
   await unlink(LOCK_PATH);
   await appendOperationEvent("stale_lock_recovered", lock.command, lock.port, "RECOVERED");
   process.stdout.write(`Removed stale runner lock ${lock.identity}; PID ${lock.pid} is absent and recorded port ${lock.port || "none"} is free. No process was terminated.\n`);
@@ -440,6 +454,7 @@ if (!["dev", "build", "start", "serve", "status", "recover-lock"].includes(mode)
     acquiredLock = true;
     await appendOperationEvent("runner_start", mode, commandPort, "STARTED");
     if (mode === "dev") {
+      await ensureFixedDirectory(ROOT, DEV_DIST_DIR);
       const reservation = await reservePort(commandPort);
       await reservation.close();
       process.exitCode = await runForegroundNext(["dev", "--hostname", "127.0.0.1", "--port", String(commandPort)], {}, {

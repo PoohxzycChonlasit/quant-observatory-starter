@@ -84,3 +84,14 @@ Mission 6 adds local operations and restore support. The report status is `PARTI
 | Research Lab export and restore | `WORKING_VERIFIED` for bounded contract/store behavior and loopback route | `docs/contracts/RESEARCH_LAB_BACKUP_V1.md`; focused store tests; isolated GET/empty restore returned 200 and mismatched origin returned 403. | Backup omits candle partitions; a disk failure can leave a reported partial append. Digests do not authenticate authors. |
 | User-authored note restore | `WORKING_VERIFIED` for validated merge contract | `docs/contracts/LOCAL_JOURNAL_NOTES_V1.md`; focused merge/conflict/readback tests. | Browser-profile local, unencrypted storage and non-atomic cross-tab writes remain. |
 | Root workstation startup and browser acceptance | `BLOCKED` / `UNVERIFIED` | Root status identifies legacy PID 32948 and child 17300 on 127.0.0.1:3003; browser checks are prohibited by the active access policy. | Owner must close the exact legacy runner from its original console before root launcher/build verification; no visual claim is made. |
+
+## Campaign progress — after Mission 7
+
+Mission 7 fixes the local launcher’s redirected-directory boundary and two accessibility semantics without changing the locked visual design. Browser and visual checks remain unverified under the active browser policy; the root legacy runner remains untouched.
+
+| Capability | Current campaign status | Evidence | Remaining limit |
+|---|---|---|---|
+| Launcher runtime/build path boundary | `WORKING_VERIFIED` for fixed-directory helper and focused tests | `scripts/qo-local-contract.mjs`; `tests/local-runner-contract.test.mjs` (canonical root, direct-child, missing-directory, and junction rejection). Launcher lock/log and Next output call sites are guarded. | No hostile runtime replacement was attempted against the active root runner; a concurrent local directory swap between validation and filesystem use remains possible. |
+| Project-filter selected state and Research Lab table scrollers | `IMPLEMENTED_UNVERIFIED` | `aria-pressed` on project filters; named `role="region"` on five focusable horizontal table scrollers; `npm run lint` and `npm run typecheck` pass. | No screen reader, browser, responsive, or keyboard-only runtime check was available. |
+| Mission 7 report discovery | `WORKING_VERIFIED` for fixed-path digest-bound index contract | `src/lib/reporting-contract.js` adds `QO-AC001-M07`; `tests/reporting-workspace.test.mjs` checks all 32 records and M7 `PARTIAL`. | Current-root report preview cannot safely be exercised in a browser; byte-index test covers the adapter contract. |
+| Visual acceptance and root startup | `UNVERIFIED` / `BLOCKED` | Browser checks remain prohibited; `npm run qo:status` reports the legacy runner PID as present-unverified and port 3003 occupied. | Keep output untouched; visual acceptance requires allowed owner/browser workflow, and root production build requires safe closure of the exact legacy runner. |

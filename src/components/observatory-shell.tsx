@@ -909,7 +909,7 @@ export default function ObservatoryShell() {
           <p className="rail-label">PROJECTS</p>
           <div className="project-nav">
             {SOURCES.map((source) => (
-              <button type="button" key={source.id} className={`project-nav-item ${projectFilter === source.id ? "selected" : ""}`} onClick={() => toggleProjectFilter(source.id)}>
+              <button type="button" key={source.id} className={`project-nav-item ${projectFilter === source.id ? "selected" : ""}`} aria-pressed={projectFilter === source.id} onClick={() => toggleProjectFilter(source.id)}>
                 <span className={`project-dot ${source.id}`} aria-hidden="true" />{source.shortName}<span className="project-state-mark" aria-hidden="true">·</span>
               </button>
             ))}

@@ -30,7 +30,7 @@ async function createFixtureRoot(t) {
     const path = join(root, ...document.path.split("/"));
     await mkdir(dirname(path), { recursive: true });
     const contents = document.requireDeclaredStatus
-      ? `# ${document.title}\n\nStatus: **${document.id === "QO-AC001-M06" ? "PARTIAL" : "PASS"}**\n\nNo trading outcomes are asserted.\n`
+      ? `# ${document.title}\n\nStatus: **${["QO-AC001-M06", "QO-AC001-M07"].includes(document.id) ? "PARTIAL" : "PASS"}**\n\nNo trading outcomes are asserted.\n`
       : `# ${document.title}\n\nCurrent local project document.\n`;
     await writeFile(path, contents, "utf8");
   }
@@ -72,12 +72,13 @@ test("report index reads only fixed local documents and binds metadata to exact 
   assert.equal(index.schema_version, "qo.report-index.v1");
   assert.equal(index.checked_at_utc, checkedAt);
   assert.deepEqual(index.reports.map(({ id }) => id), REPORTING_CONTRACT.documentIds);
-  assert.equal(REPORTING_CONTRACT.documentIds.length, 31);
+  assert.equal(REPORTING_CONTRACT.documentIds.length, 32);
   assert.ok(index.reports.every((report) => report.availability === "AVAILABLE" && report.source_validation_status === "VERIFIED"));
   assert.equal(index.reports[0].declared_status, "PASS");
   assert.equal(index.reports.find(({ id }) => id === "project-status").declared_status, null);
   assert.equal(index.reports.find(({ id }) => id === "QO-AC001-M05").declared_status, "PASS");
   assert.equal(index.reports.find(({ id }) => id === "QO-AC001-M06").declared_status, "PARTIAL");
+  assert.equal(index.reports.find(({ id }) => id === "QO-AC001-M07").declared_status, "PARTIAL");
   assert.equal(index.reports.find(({ id }) => id === "ac001-progress").source_validation_status, "VERIFIED");
   assert.equal(index.reports.find(({ id }) => id === "ac001-progress").declared_status, null);
   assert.equal(index.reports.find(({ id }) => id === "local-journal-notes-v1").source_validation_status, "VERIFIED");

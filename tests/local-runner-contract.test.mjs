@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { mkdtemp, mkdir, rm, symlink } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
+  ensureFixedDirectory,
   LocalRunnerContractError,
   matchesDevelopmentRunnerIdentity,
   matchesProductionRunnerIdentity,
@@ -8,6 +12,36 @@ import {
   validateLocalBuildManifest,
   validateLocalRunnerLock,
 } from "../scripts/qo-local-contract.mjs";
+
+test("fixed launcher directories are created only as canonical direct children of the root", async (t) => {
+  const fixture = await mkdtemp(join(tmpdir(), "qo-fixed-directory-"));
+  t.after(() => rm(fixture, { recursive: true, force: true }));
+  const root = join(fixture, "observatory");
+  const runtime = join(root, ".qo-runtime");
+  await mkdir(root);
+  assert.equal(await ensureFixedDirectory(root, runtime), false);
+  assert.equal(await ensureFixedDirectory(root, runtime, { create: true }), true);
+  assert.equal(await ensureFixedDirectory(root, runtime), true);
+  await assert.rejects(ensureFixedDirectory(root, join(root, "nested", "runtime"), { create: true }), (error) => error.code === "LOCAL_FIXED_DIRECTORY_UNSAFE");
+  await assert.rejects(ensureFixedDirectory(join(fixture, "missing-root"), join(fixture, "missing-root", ".qo-runtime"), { create: true }), (error) => error.code === "LOCAL_FIXED_DIRECTORY_UNSAFE");
+});
+
+test("fixed launcher directory validation rejects a junction or symlink redirect", async (t) => {
+  const fixture = await mkdtemp(join(tmpdir(), "qo-fixed-directory-link-"));
+  t.after(() => rm(fixture, { recursive: true, force: true }));
+  const root = join(fixture, "observatory");
+  const outside = join(fixture, "outside");
+  const runtime = join(root, ".qo-runtime");
+  await mkdir(root);
+  await mkdir(outside);
+  try {
+    await symlink(outside, runtime, process.platform === "win32" ? "junction" : "dir");
+  } catch (error) {
+    if (process.platform === "win32" && ["EPERM", "EACCES"].includes(error?.code)) return t.skip("This Windows account cannot create a junction for the path-boundary fixture.");
+    throw error;
+  }
+  await assert.rejects(ensureFixedDirectory(root, runtime, { create: true }), (error) => error.code === "LOCAL_FIXED_DIRECTORY_UNSAFE");
+});
 
 const buildId = "adde6cf0-938e-4736-a0e9-f117fc0468d8";
 const manifest = {
