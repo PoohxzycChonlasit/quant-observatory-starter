@@ -8,3 +8,4 @@ missions/QO-PD001/data/raw/*.CHECKSUM -text
 src/data/public-market/btcusdt-5m-2026-09-30--2026-10-02.json text eol=lf
 missions/QO-AC001/data/catalog.json -text
 missions/QO-AC001/data/normalized/*.json -text
+missions/QO-AC001/data/raw/** -text
