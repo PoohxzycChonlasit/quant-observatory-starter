@@ -129,9 +129,12 @@ test("Markdown run reports preserve validated provenance, simulation classificat
   for (const day of fixedRun.dataset_provenance.source_days) {
     assert.ok(report.includes(day.archive_url));
     assert.ok(report.includes(day.archive_sha256));
+    assert.ok(report.includes(day.checksum_url));
     assert.ok(report.includes(day.publisher_checksum_sha256));
+    assert.ok(report.includes(day.checksum_file_sha256));
     assert.ok(report.includes(day.normalized_partition_path));
     assert.ok(report.includes(day.normalized_partition_sha256));
+    assert.ok(report.includes(day.normalized_candles_sha256));
   }
 
   const changedRun = structuredClone(fixedRun);

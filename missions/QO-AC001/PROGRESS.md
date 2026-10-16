@@ -45,6 +45,15 @@
 - M8 closes `PARTIAL`: browser workflow claims remain policy-denied/unverified, and production report/restore route smoke is reserved for M9. The first and third test groups repeat launcher tests. Browser/E2E results, owner attestations, and engine evidence were not fabricated.
 - The final release gate will repeat `npm test` and run the required Python suites and production build in Mission 9. Browser screenshots/observations, Light/Dark visual acceptance, 375px layout, 125% zoom, and keyboard-only walkthrough are not available under the active browser policy; do not claim them.
 
+## Mission 9 — active checkpoint (2026-10-17)
+
+- Pre-checkpoint Git state: branch `main`, HEAD `39394221b5834dadb9e3bea9b865bfe90a3506c1`; the worktree was clean at this starting point. Current M9 changes are limited to the fixed report registry, report/provenance assertions, and M9 closeout documents.
+- Added QO-AC001 M9 and three fixed campaign documents to the report registry (37 fixed records total). Added serializer assertions requiring every daily archive URL/checksum URL, archive/checksum-file digests, and normalized partition/candle digests in an exported run report.
+- Required checks completed on the current M9 changes: `npm test` PASS (178 passed, 0 failed, 1 skipped for unavailable Windows symlink creation); `npm run lint` PASS; `npm run typecheck` PASS; `py -3 scripts/validate_starter.py` PASS; `py -3 -m unittest discover -s tests -v` PASS (39 tests); `git diff --check` PASS.
+- Root runner status is legacy lock `LEGACY_PRESENT`, PID 32948 `PRESENT_UNVERIFIED`, requested port 3003 `OCCUPIED`. Current process inspection shows PID 32948 running this repository's `node scripts/qo-local.mjs serve --port 3003`, with child PID 17300 and listener 127.0.0.1:3003. Neither process nor `.next-qo-full-web` was changed.
+- Task-owned isolated checkout: `C:\Users\POOHXYZ\AppData\Local\Temp\qo-ac001-isolated-e6f5222c62d04f20a44e143eb29f1fdf`. Before the M9 build it is clean at detached HEAD `8fa51f627113ab15c97c85e31459b30023c8e325`; its runner lock is absent and port 3101 is free.
+- No M9 build or server is running yet. Next: commit the bounded checkpoint, fast-forward the isolated checkout from this local repository only, run `npm run build` there, then use the foreground runner to verify build identity, report download, backup/restore origin checks, and clean shutdown. Update the final reports, run the exact final checks, commit closeout, and stop at Mission 9.
+
 ## Known limits and risks
 
 - Source terms remain CC BY-NC-SA 4.0 under attributed local noncommercial research only. Do not publish or commercially redistribute the catalog.
@@ -55,7 +64,7 @@
 - The browser-local note compare-before-write check is not atomic. Two writes that interleave between comparison and storage may still race; reload resolves ordinary stale-tab state but is not a transactional guarantee.
 - No task-owned network request, build, or persistent background task is running.
 
-## Mission 9 — next executable step
+## Mission 9 — planned executable sequence
 
 1. Recheck `main`, worktree cleanliness, root runner lock, port 3003 process/listener identity, and build-output owner. Never stop the pre-existing process or rebuild `.next-qo-full-web` while its ownership is unresolved.
 2. Build and exercise the exact committed release in a task-owned isolated Observatory checkout. Keep heavy work sequential; do not fetch or inspect engine repositories or broaden network access.
