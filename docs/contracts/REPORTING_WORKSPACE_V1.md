@@ -3,9 +3,9 @@
 ## Analytics
 
 - `qo.analytics-workspace.v1` represents current data eligibility, not engine performance.
-- Until a source supplies a validated run/metric record, workspace status stays `UNKNOWN`; metrics, series, and cross-project comparisons remain empty.
+- Until a source supplies a validated run/metric record, workspace status stays `UNKNOWN`; engine metrics, run series, and cross-project comparisons remain empty.
 - A verified governance document or schema contract is not a metric source. No zero PnL, return, drawdown, win rate, sample count, or synthetic series is produced.
-- Public candle calculations are shown in Market Data and are not combined with engine metrics.
+- Public candle calculations are shown in Market Data and in a separate market-only block on the Analytics page. They are never combined with engine metrics; the engine run-series status and return, drawdown, and win-rate fields remain `UNKNOWN` until eligible engine evidence exists.
 
 ## Trade Journal
 

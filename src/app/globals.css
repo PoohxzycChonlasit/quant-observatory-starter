@@ -446,6 +446,54 @@ tbody tr:hover, tbody tr.selected-row { background: color-mix(in srgb, var(--ser
 .analytics-axis-label { position: absolute; z-index: 1; color: var(--quiet); font: 7px var(--mono); letter-spacing: .05em; }
 .analytics-axis-y { top: 8px; left: 8px; writing-mode: vertical-rl; transform: rotate(180deg); }
 .analytics-axis-x { right: 8px; bottom: 7px; }
+.market-analytics-panel { display: grid; gap: 10px; min-width: 0; padding-bottom: 10px; }
+.market-analytics-heading { align-items: flex-start; }
+.market-analytics-heading > div { min-width: 0; }
+.market-analytics-heading h2 { overflow-wrap: anywhere; }
+.market-analytics-heading p:not(.eyebrow) { max-width: 780px; margin: 5px 0 0; color: var(--muted); font-size: 9px; line-height: 1.5; }
+.market-analytics-toolbar { display: flex; min-width: 0; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 8px 14px; padding: 0 12px; }
+.market-analytics-toolbar label, .market-analytics-viz .panel-heading label { display: grid; min-width: 130px; gap: 4px; color: var(--quiet); font: 8px var(--mono); letter-spacing: .045em; }
+.market-analytics-toolbar select, .market-analytics-viz .panel-heading select { min-height: 30px; padding: 4px 8px; border: 1px solid var(--line-strong); border-radius: 0; background: var(--canvas); color: var(--ink); font: 9px var(--mono); }
+.market-analytics-toolbar p { min-width: 0; margin: 0; color: var(--muted); font: 8px/1.5 var(--mono); overflow-wrap: anywhere; }
+.market-analytics-stat-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 0 12px; }
+.market-analytics-stat-grid article { display: flex; min-width: 0; flex-direction: column; gap: 5px; padding: 9px; border: 1px solid var(--line); background: var(--panel-alt); }
+.market-analytics-stat-grid article > span { color: var(--muted); font: 8px/1.45 var(--mono); letter-spacing: .035em; }
+.market-analytics-stat-grid strong { color: var(--ink); font: 700 11px/1.45 var(--mono); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.market-analytics-stat-grid small { color: var(--quiet); font-size: 8px; line-height: 1.45; overflow-wrap: anywhere; }
+.market-analytics-viz-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 0 12px; }
+.market-analytics-viz { min-width: 0; overflow: hidden; border: 1px solid var(--line); }
+.market-analytics-viz .panel-heading { min-height: 52px; align-items: end; gap: 8px; padding: 7px 9px; }
+.market-analytics-viz .panel-heading > div { min-width: 0; }
+.market-analytics-viz .panel-heading h3 { margin: 0; color: var(--ink); font: 700 11px/1.35 var(--mono); }
+.market-analytics-viz .panel-heading small { display: block; margin-top: 3px; color: var(--muted); font-size: 8px; line-height: 1.4; }
+.market-analytics-chart-wrap { min-width: 0; padding: 6px 8px 0; }
+.market-analytics-chart { display: block; width: 100%; height: auto; overflow: visible; }
+.market-analytics-grid { fill: none; stroke: var(--line); stroke-width: 1; stroke-dasharray: 2 4; }
+.market-analytics-zero { fill: none; stroke: var(--line-strong); stroke-width: 1; }
+.market-analytics-axis-text { fill: var(--muted); font: 9px var(--mono); }
+.market-analytics-bar-up { fill: var(--series-up); }
+.market-analytics-bar-down { fill: var(--series-down); }
+.market-analytics-bar-hour { fill: var(--accent-text); }
+.market-analytics-chart-note { margin: 2px 2px 6px; color: var(--quiet); font-size: 8px; line-height: 1.5; }
+.market-analytics-data-table { min-width: 0; margin: 0 9px 9px; border-top: 1px solid var(--line); color: var(--muted); }
+.market-analytics-data-table > summary { padding: 7px 0 2px; color: var(--accent-text); font: 8px var(--mono); cursor: pointer; }
+.market-analytics-data-table table { width: 100%; min-width: 640px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.market-analytics-data-table th, .market-analytics-data-table td { padding: 6px 7px; border-top: 1px solid var(--line); text-align: right; white-space: nowrap; }
+.market-analytics-data-table thead th { color: var(--quiet); background: var(--panel); font: 7px/1.4 var(--mono); }
+.market-analytics-data-table tbody th { color: var(--ink); font: 8px var(--mono); text-align: left; }
+.market-analytics-data-table tbody td { font: 8px var(--mono); }
+.market-analytics-timeframes { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 13px; margin: 0 12px; padding: 8px 9px; border: 1px solid var(--line); background: var(--panel-alt); color: var(--muted); font: 8px/1.5 var(--mono); }
+.market-analytics-timeframes strong { color: var(--accent-text); }
+.market-analytics-methodology { margin: 0 12px; padding-top: 1px; border-top: 1px solid var(--line); color: var(--muted); }
+.market-analytics-methodology summary { padding: 7px 0 2px; color: var(--accent-text); font: 8px var(--mono); cursor: pointer; }
+.market-analytics-methodology ul { margin: 7px 0; padding-left: 18px; font-size: 8px; line-height: 1.55; }
+.market-analytics-methodology li + li { margin-top: 4px; }
+.market-analytics-boundary, .market-analytics-state-copy { margin: 0 12px; color: var(--muted); font-size: 9px; line-height: 1.55; overflow-wrap: anywhere; }
+.market-analytics-provenance { margin: 0 12px; color: var(--quiet); font: 8px/1.5 var(--mono); overflow-wrap: anywhere; }
+.market-analytics-provenance code, .market-analytics-footer code { color: var(--ink); font: inherit; overflow-wrap: anywhere; word-break: break-word; }
+.market-analytics-footer { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 0 12px; padding-top: 8px; border-top: 1px solid var(--line); color: var(--quiet); font: 8px/1.5 var(--mono); }
+.market-analytics-footer > span { min-width: 0; overflow-wrap: anywhere; }
+.market-analytics-footer .text-button { font: 9px var(--mono); }
 .replay-topline { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 11px; border: 1px solid var(--line); background: var(--panel-alt); color: var(--muted); font: 8px var(--mono); letter-spacing: .04em; }
 .replay-topline > div { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 7px; }
 .replay-topline > span { overflow-wrap: anywhere; }
@@ -823,6 +871,8 @@ tbody tr:hover, tbody tr.selected-row { background: color-mix(in srgb, var(--ser
   .workspace-grid { grid-template-columns: minmax(0, 1fr); }
   .market-detail-grid { grid-template-columns: minmax(0, 1fr); }
   .analytics-layout, .reports-layout, .incident-layout, .mission-center-layout { grid-template-columns: minmax(0, 1fr); }
+  .market-analytics-viz-grid { grid-template-columns: minmax(0, 1fr); }
+  .market-analytics-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .chart-panel { min-height: unset; }
   .chart-canvas { height: 340px; }
   .inspector-panel { min-height: unset; }
@@ -981,6 +1031,22 @@ tbody tr:hover, tbody tr.selected-row { background: color-mix(in srgb, var(--ser
   .metric-unknown-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .metric-unknown:last-child { grid-column: 1 / -1; }
   .analytics-chart-empty { min-height: 205px; }
+  .market-analytics-panel { gap: 8px; }
+  .market-analytics-heading { align-items: flex-start; flex-direction: column; }
+  .market-analytics-heading .status-label { align-self: flex-start; }
+  .market-analytics-toolbar { align-items: stretch; flex-direction: column; }
+  .market-analytics-toolbar label { width: 100%; }
+  .market-analytics-stat-grid { grid-template-columns: minmax(0, 1fr); padding-inline: 8px; }
+  .market-analytics-viz-grid { padding-inline: 8px; }
+  .market-analytics-viz .panel-heading { align-items: flex-start; flex-direction: column; }
+  .market-analytics-viz .panel-heading label { width: 100%; }
+  .market-analytics-viz .panel-heading select { width: 100%; }
+  .market-analytics-chart-wrap { padding-inline: 3px; }
+  .market-analytics-axis-text { font-size: 8px; }
+  .market-analytics-timeframes { align-items: flex-start; flex-direction: column; margin-inline: 8px; }
+  .market-analytics-methodology, .market-analytics-footer { margin-inline: 8px; }
+  .market-analytics-boundary, .market-analytics-state-copy, .market-analytics-provenance { margin-inline: 8px; }
+  .market-analytics-footer { align-items: flex-start; flex-direction: column; }
   .journal-filter-note { justify-content: flex-start; }
 }
 

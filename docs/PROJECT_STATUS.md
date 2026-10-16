@@ -29,7 +29,7 @@
 | Polymarket | `UNKNOWN`; README/schema evidence is not a run instance. | `EMPTY`; schemas are not event instances. |
 | OV1 Options | `UNKNOWN`; no approved source identity or research read surface. | `EMPTY`; no approved journal source. |
 
-QO-MA001 adds market-derived historical price returns and indicators to the separate Market Data workspace. The table above remains engine/run analytics; it does not consume the market statistics.
+QO-MA001 adds market-derived historical price returns and indicators to the separate Market Data workspace. QO-AC001 Mission 2 adds catalog-backed descriptive comparisons to Analytics as a separately labelled public-market block. The table above remains engine/run analytics; it does not consume the market statistics.
 
 No PnL, strategy or trading return, drawdown, win rate, sample count, or cross-project trading metric is synthesized. `EMPTY` describes the Observatory journal only and does not claim that an engine had no trades.
 
@@ -182,5 +182,7 @@ The owner-authorized campaign `QO-AUTONOMOUS-COMPLETION-001` is active in `missi
 - The Market Data workspace reads only the Observatory-local pinned catalog and daily partitions. Its no-store API has no caller-selected path/source, verifies catalog and partition integrity, and withholds rows on changed or malformed bytes. The accepted 864-row three-day artifact and `qo.public-market-multiday.v1` contract remain intact.
 - Source terms remain CC BY-NC-SA 4.0 for attributed local noncommercial research. This market history does not establish engine activity, strategy performance, live market conditions, orders, fills, PnL, or Replay V1 eligibility.
 - The three engine source integrations, project revisions, research/workflow/freshness/runtime states, and empty Strategy Replay V1 source allowlists are unchanged. QO-M060 remains `PARTIAL`; engine analytics remain `UNKNOWN` where no eligible run evidence exists.
+- Mission 2 adds `qo.market-research-analytics.v1` over verified catalog rows: causal close returns, unannualized 20/60/288-return realized volatility, 288-close market-price drawdown, rolling volume, daily and UTC-hour comparisons, and complete 15m/1h aggregates. It is descriptive market history only; it does not change engine analytics or strategy Replay status. Formulas and limits are in `docs/contracts/MARKET_RESEARCH_ANALYTICS_V1.md`.
+- The focused market-research analytics suite passes 12/12, including the 8,640-row catalog, gap and no-lookahead cases. `npm run typecheck` and `npm run lint` pass. The chart and layout were not visually inspected under the browser-access restriction; screenshots, 375px rendering, and 125% zoom remain unverified.
 - Focused catalog/acquisition tests, typecheck, and lint pass. Campaign browser visual acceptance, screenshots, keyboard-only verification, 375px layout, and 125% zoom remain unverified under the existing browser access restriction. Full campaign completion is not claimed; Mission 2 (advanced historical market analytics) is now active.
 - Exact data provenance, tests, and limits are in `missions/QO-AC001/DATA_CATALOG_REPORT.md`; the data contract is `docs/contracts/PUBLIC_MARKET_CATALOG_V1.md`.

@@ -10,6 +10,7 @@ import {
 import { createReplayWorkspace, validateReplayWorkspace } from "@/lib/replay-contract.js";
 import { validateReportIndex } from "@/lib/reporting-contract.js";
 import { formatDisplayTimestamp } from "@/lib/time-display.js";
+import MarketAnalyticsSummary from "@/components/market-analytics-summary";
 
 type ProjectId = "futures" | "polymarket" | "ov1";
 type SectionId = "replay" | "analytics" | "journal" | "reports";
@@ -142,6 +143,8 @@ function AnalyticsWorkspace({ projects, projectFilter, searchQuery, onOpenMarket
           <button type="button" className="text-button" onClick={onOpenMarketData}>Open verified market analytics</button>
         </aside>
       </div>
+
+      <MarketAnalyticsSummary onOpenMarketData={onOpenMarketData} />
     </section>
   );
 }

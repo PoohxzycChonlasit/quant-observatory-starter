@@ -168,7 +168,7 @@ const SECTION_COPY: Record<SectionId, { title: string; kicker: string; descripti
   analytics: {
     title: "Analytics",
     kicker: "COMPARABILITY FIRST",
-    description: "Performance views require comparable, source-backed runs. No qualifying run data is connected.",
+    description: "Engine performance requires comparable, source-backed runs and remains UNKNOWN. Historical public-market statistics are shown separately.",
   },
   journal: {
     title: "Trade Journal",
@@ -193,7 +193,7 @@ const SECTION_COPY: Record<SectionId, { title: string; kicker: string; descripti
   "market-data": {
     title: "Market Data Explorer",
     kicker: "PUBLIC HISTORICAL MARKET DATA / MARKET ONLY",
-    description: "Three verified UTC days of historical BTCUSDT Futures candles, kept separate from engine status and strategy Replay.",
+    description: "Thirty verified UTC days of historical BTCUSDT Futures candles, kept separate from engine status and strategy Replay.",
   },
   settings: {
     title: "Settings",
