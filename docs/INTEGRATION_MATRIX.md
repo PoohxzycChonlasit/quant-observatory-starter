@@ -1,4 +1,4 @@
-# Integration matrix — source snapshot accepted at M030, reviewed through QO-FE001
+# Integration matrix — source snapshot accepted at M030, bounded source reviews through QO-FE002
 
 Source snapshot checked at `2026-10-15T22:09:14.705Z` (2026-10-16 05:09:14.705 +07) and reused by M040–M070; M070 did not refresh external repository revisions. This matrix records committed document/schema evidence only. Workflow, research, freshness, runtime, market state and trading outcomes are independent fields; unsupported values remain `UNKNOWN`.
 
@@ -84,3 +84,12 @@ QO-M040 adds derived workspaces over the accepted M030 status and a fixed set of
 - No exact historical artifact path, source-data hash, run/dataset identity, source mode, candle/time semantics, event schema, or fill assumption is approved. Futures replay availability therefore remains `UNKNOWN`; QO-M060 remains `PARTIAL`.
 - QO-FE001 did not read data instances, run source code, modify a trading repository, change the replay allowlist, or activate data collection. The production replay allowlist remains empty for all projects. The bounded metadata-enumeration deviation and remaining Git metadata race are detailed in `missions/QO-FE001/MISSION_REPORT.md`.
 - The next safe step requires owner selection of one exact immutable artifact or a new narrowly scoped authorization naming safe recorder/storage/schema code paths. QO-FE001 does not authorize capture, QO-RS002, or any trading activity.
+
+## QO-FE002 Futures recorder, storage, and export handoff
+
+- At the expected source root, branch, and revision, the fixed Observatory logical ID remains adaptive-futures. The observed Git remote repository slug differs from that logical ID; FE002 used the fixed project mapping and records the unresolved reconciliation in its report.
+- Static review verified public WebSocket capture smoke paths in src/adaptive_futures/cli.py. They start a capture runner and create a current-time/UUID session identifier; if run, these paths collect new data. They do not establish an offline historical exporter and were not executed.
+- data_operations/contracts.py, capsule.py, and registry.py define generic metadata, capsule, and registry operations. The reviewed data_operations/cli.py exposes list, inspect, sample, verify, query, doctor, and capsule-build, with no export command in that module. Sample/query can read registered data paths; capsule-build writes into the source research registry directory if run. These do not prove an eligible dataset instance, exact source artifact bytes, Replay V1 timestamp/candle/event semantics, or historical export behavior.
+- docs/architecture/DATA_PERSISTENCE_ARCHITECTURE.md documents raw-to-canonical conversion and storage. The implementation path remains unverified. The default registry content is under an excluded research path and was not read.
+- No source data instance was opened or hashed. No source repository write or execution, network collection, Replay admission, or allowlist update occurred. Futures historical artifact path, provenance, source mode, timezone, resolution, candles/events, and fill assumptions remain UNKNOWN; the production Replay allowlist remains empty.
+- See missions/QO-FE002/SOURCE_PRODUCER_CAPABILITIES.md, FUTURES_DATA_HANDOFF.md, and OWNER_ADMISSION_REQUEST.md for exact blob IDs, boundaries, limits, and the next owner action.
