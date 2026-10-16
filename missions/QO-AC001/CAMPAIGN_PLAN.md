@@ -27,12 +27,16 @@ Each workstream is planned for a 60–90 minute implementation/verification slic
 | 3 | Offline Research Lab | Isolated, deterministic, explicitly hypothetical simulation with next-observable-price timing, fees/slippage, limits and reproducibility manifest. | Complete; `RESEARCH_LAB_VERIFICATION.md`; engineering checks pass, visual QA pending Mission 7. |
 | 4 | Engine evidence readiness | Source-neutral versioned contracts and an approval manifest; no new engine path or fabricated adapter. | Complete; implementation commit `aabd3ad`; contract/tests/report committed, source adapters unchanged, engine instances remain blocked/unknown. |
 | 5 | Workspace integration | Connect Overview, Terminal, Replay, Analytics, Journal, Incidents, Missions, Reports, Market Data and Settings with truthful loading/error/empty states. | Complete; `WORKSPACE_INTEGRATION_REPORT.md` records implementation and limits. |
-| 6 | Local operations | Improve safe Windows launch, build identity, readiness/shutdown, lock recovery, and bounded local data backup/restore. | Pending |
+| 6 | Local operations | Improve safe Windows launch, build identity, readiness/shutdown, lock recovery, and bounded local data backup/restore. | PARTIAL; implementation and isolated production launch verified, but the root workspace is blocked by its pre-existing legacy runner on port 3003. See `LOCAL_STORAGE_OPERATIONS_REPORT.md`. |
 | 7 | Reliability, security and UX | Fix reproducible defects, retain the locked pixel-inspired design and verify security, keyboard and responsive behavior where tooling allows. | Pending |
 | 8 | End-to-end acceptance | Deterministic checks for the 12 requested workflows; keep source-blocked and unobserved browser claims explicit. | Pending |
 | 9 | Release candidate | Required regression commands, reproducible local build/launcher evidence, clean `main`, operating guide, final limitations and handoff. | Pending |
 
 Dependencies follow this order unless an upstream feature is genuinely blocked; independent local work may continue while an engine source remains unavailable. Do not start a mission beyond this campaign or broaden any source permission.
+
+## Current checkpoint — 2026-10-17
+
+Mission 6 committed the foreground launcher, fixed build identity/readiness, safe stale-lock handling, Research Lab backup/restore, and merged local-note restore. The isolated runner passed production startup, identity, same-origin restore, cross-origin rejection, and terminal shutdown checks. The root repository's legacy runner and listener remain active and untouched; its legacy lock cannot be auto-recovered. Continue with independent Mission 7 work, and keep final root build output untouched until that runner exits.
 
 ## Invariants
 
