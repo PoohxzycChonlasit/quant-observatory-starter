@@ -35,8 +35,9 @@ An independent read-only review identified future-dated payload observations and
 ## Runtime and Git safety
 
 - Started from `main` at `9d2ed8842f4c3dd0a0a7fe74aed53c393e46a51a` with a clean worktree.
+- Mission implementation commit: `aabd3ad5215c357e0f2f808f90dc833b738aead2` (`feat: add source-neutral engine evidence contracts`).
 - The existing `scripts/qo-local.mjs serve --port 3003` runner and child server were left untouched. No build was run, so `.next-qo-full-web` ownership was not disturbed.
-- Mission implementation/checkpoint commit identifiers are recorded in `missions/QO-AC001/PROGRESS.md` after commit.
+- The durable campaign checkpoint and next executable step are in `missions/QO-AC001/PROGRESS.md`.
 
 ## Next mission
 
