@@ -2,8 +2,9 @@
 
 ## Current checkpoint
 
-- Campaign: `QO-AUTONOMOUS-COMPLETION-001`, owner-authorized for sequential Missions 0–9. Missions 6 and 7 are closed `PARTIAL`; current mission: **Mission 8 — End-to-End Integration**. M8 implementation and deterministic checks are complete; record its atomic checkpoint before beginning Mission 9. Stop after Mission 9.
+- Campaign: `QO-AUTONOMOUS-COMPLETION-001`, owner-authorized for sequential Missions 0–9. Missions 6, 7, and 8 are closed `PARTIAL`; current mission: **Mission 9 — Final Release Candidate**. Stop after M9 closeout.
 - Repository: `C:\quant\quant-observatory-starter`; branch `main`.
+- Mission 8 code checkpoint HEAD: `87109c20395303df5058736bd0216d628652086f` (`feat: close QO-AC001 mission 8`); clean at the implementation checkpoint. This M9 progress update is the next documentation-only checkpoint.
 - Mission 7 code checkpoint HEAD: `4e6ac2dc1943090fe11c40ceaebb2c622d8b2a19` (`feat: close QO-AC001 mission 7`); the worktree was clean after this commit.
 - Mission 6 code checkpoint HEAD: `8fa51f627113ab15c97c85e31459b30023c8e325`. Mission 6 implementation commits: `c462a4b` — `feat: add QO-AC001 local backup and safe operations`; `8fa51f6` — `fix: match local restore origin to loopback host`.
 - Mission 4 implementation commit: `aabd3ad5215c357e0f2f808f90dc833b738aead2` — `feat: add source-neutral engine evidence contracts`.
@@ -54,9 +55,13 @@
 - The browser-local note compare-before-write check is not atomic. Two writes that interleave between comparison and storage may still race; reload resolves ordinary stale-tab state but is not a transactional guarantee.
 - No task-owned network request, build, or persistent background task is running.
 
-## Mission 8 checkpoint — ready to commit
+## Mission 9 — next executable step
 
-Review the M8 diff, commit the report serializer/route, acceptance matrix, fixed Reports entry, and campaign checkpoint atomically, then continue to Mission 9. M9 must run the required release commands and production smoke in an isolated checkout without touching the pre-existing root port 3003 runner or `.next-qo-full-web` output. Browser access remains denied; do not use automation or alternate control surfaces.
+1. Recheck `main`, worktree cleanliness, root runner lock, port 3003 process/listener identity, and build-output owner. Never stop the pre-existing process or rebuild `.next-qo-full-web` while its ownership is unresolved.
+2. Build and exercise the exact committed release in a task-owned isolated Observatory checkout. Keep heavy work sequential; do not fetch or inspect engine repositories or broaden network access.
+3. Run all exact Mission 9 commands from the campaign brief: `npm test`, `npm run lint`, `npm run typecheck`, `npm run build`, `py -3 scripts/validate_starter.py`, `py -3 -m unittest discover -s tests -v`, and `git diff --check`. Record all skips and failures.
+4. Use the foreground local launcher on a verified free loopback port; verify readiness/build identity, saved-run report response and headers, bounded same-origin restore, cross-origin rejection, safe shutdown, lock removal, and port release. Do not use browser automation.
+5. Create or update the required Mission 9 release report and owner handoff/operating guide. Record source-access boundaries, dataset/license limits, engine UNKNOWN/SOURCE_BLOCKED status, browser acceptance limits, root runner/build-output risk, resource measurements, exact tests, and final Git status. Commit the bounded M9 closeout and stop; do not begin work outside QO-AC001.
 
 ## Remaining campaign sequence
 
