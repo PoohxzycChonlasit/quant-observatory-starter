@@ -20,6 +20,7 @@ import { validateMissionCenterSnapshot } from "@/lib/mission-center-contract.js"
 import { deriveIncidents } from "@/lib/diagnostics-model.js";
 import IncidentCenter from "@/components/incident-center";
 import MissionCenter, { type MissionCenterReadState } from "@/components/mission-center";
+import MarketDataExplorer from "@/components/market-data-explorer";
 import ResearchWorkspaces, { type ReportIndexReadState } from "@/components/research-workspaces";
 import {
   LOCKED_PALETTES,
@@ -41,6 +42,7 @@ type SectionId =
   | "incidents"
   | "missions"
   | "reports"
+  | "market-data"
   | "settings";
 type LedgerTab = "sources" | "runs" | "incidents";
 type WorkspaceTab = "chart" | "evidence";
@@ -136,6 +138,7 @@ const NAV_ITEMS: { id: SectionId; label: string; icon: string }[] = [
   { id: "incidents", label: "Incidents", icon: "△" },
   { id: "missions", label: "AI Missions", icon: "⌘" },
   { id: "reports", label: "Reports", icon: "▤" },
+  { id: "market-data", label: "Market Data", icon: "▥" },
   { id: "settings", label: "Settings", icon: "⚙" },
 ];
 
@@ -179,6 +182,11 @@ const SECTION_COPY: Record<SectionId, { title: string; kicker: string; descripti
     title: "Reports",
     kicker: "LOCAL EVIDENCE REGISTER",
     description: "Mission and project report files are hashed from a fixed local allowlist; declared status remains separate from file integrity.",
+  },
+  "market-data": {
+    title: "Market Data Explorer",
+    kicker: "PUBLIC HISTORICAL MARKET DATA / MARKET ONLY",
+    description: "One checksum-verified BTCUSDT Futures archive, kept separate from engine status and strategy Replay.",
   },
   settings: {
     title: "Settings",
@@ -236,6 +244,14 @@ export default function ObservatoryShell() {
   const [reportReload, setReportReload] = useState(0);
   const [missionReload, setMissionReload] = useState(0);
   const searchRef = useRef<HTMLInputElement>(null);
+  const activeNavRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const revealActiveNavItem = () => activeNavRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    revealActiveNavItem();
+    window.addEventListener("resize", revealActiveNavItem);
+    return () => window.removeEventListener("resize", revealActiveNavItem);
+  }, [section]);
 
   useEffect(() => {
     let active = true;
@@ -670,6 +686,7 @@ export default function ObservatoryShell() {
   }
 
   function renderSectionContent() {
+    if (section === "market-data") return <MarketDataExplorer />;
     if (section === "settings") return renderSettings();
     if (section === "incidents") return (
       <IncidentCenter
@@ -727,7 +744,7 @@ export default function ObservatoryShell() {
           <kbd>Ctrl K</kbd>
         </div>
         <div className="header-right">
-          <span className="connection-state"><i aria-hidden="true" /> NO VERIFIED FEED</span>
+          <span className="connection-state"><i aria-hidden="true" /> NO LIVE FEED</span>
           <button type="button" className="export-button" aria-label="Export source inventory" title="Export source inventory" onClick={exportSourceSnapshot}><span aria-hidden="true">⇩</span><span>Export</span></button>
           <button type="button" className={`icon-button ${section === "settings" ? "active" : ""}`} aria-label="Open settings" title="Settings" onClick={() => setSection("settings")}>⚙</button>
           <div className="theme-toggle" role="group" aria-label="Color theme">
@@ -742,7 +759,7 @@ export default function ObservatoryShell() {
           <p className="rail-label">MENU</p>
           <nav className="primary-nav">
             {NAV_ITEMS.map((item) => (
-              <button type="button" key={item.id} className={`nav-item ${section === item.id ? "active" : ""}`} aria-label={item.label} title={item.label} aria-current={section === item.id ? "page" : undefined} onClick={() => {
+              <button ref={section === item.id ? activeNavRef : undefined} type="button" key={item.id} className={`nav-item ${section === item.id ? "active" : ""}`} aria-label={item.label} title={item.label} aria-current={section === item.id ? "page" : undefined} onClick={() => {
                 if (section === item.id) return;
                 setSection(item.id);
                 if (item.id === "replay" || item.id === "reports" || item.id === "incidents" || item.id === "missions") setReportRead({ status: "loading" });

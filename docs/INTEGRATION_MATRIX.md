@@ -1,6 +1,6 @@
-# Integration matrix — source snapshot accepted at M030, bounded source reviews through QO-FE002
+# Integration matrix — engine snapshot accepted at M030, source reviews through QO-FE002, market data through QO-PD001
 
-Source snapshot checked at `2026-10-15T22:09:14.705Z` (2026-10-16 05:09:14.705 +07) and reused by M040–M070; M070 did not refresh external repository revisions. This matrix records committed document/schema evidence only. Workflow, research, freshness, runtime, market state and trading outcomes are independent fields; unsupported values remain `UNKNOWN`.
+The three-engine source snapshot was checked at `2026-10-15T22:09:14.705Z` (2026-10-16 05:09:14.705 +07) and reused by M040–M070; M070 did not refresh external repository revisions. QO-PD001 adds one separate public historical-market artifact below; it does not update engine source identities or workflow/research/freshness/runtime statuses. Unsupported engine information remains `UNKNOWN`.
 
 | Project | Source identity and evidence | Verified claims | Explicitly unknown / excluded | Monitor status |
 |---|---|---|---|---|
@@ -93,3 +93,14 @@ QO-M040 adds derived workspaces over the accepted M030 status and a fixed set of
 - docs/architecture/DATA_PERSISTENCE_ARCHITECTURE.md documents raw-to-canonical conversion and storage. The implementation path remains unverified. The default registry content is under an excluded research path and was not read.
 - No source data instance was opened or hashed. No source repository write or execution, network collection, Replay admission, or allowlist update occurred. Futures historical artifact path, provenance, source mode, timezone, resolution, candles/events, and fill assumptions remain UNKNOWN; the production Replay allowlist remains empty.
 - See missions/QO-FE002/SOURCE_PRODUCER_CAPABILITIES.md, FUTURES_DATA_HANDOFF.md, and OWNER_ADMISSION_REQUEST.md for exact blob IDs, boundaries, limits, and the next owner action.
+
+## QO-PD001 — public historical market data (separate from engine evidence)
+
+| Artifact | Verified evidence | Status and limits |
+|---|---|---|
+| Binance USD-M Futures `BTCUSDT`, `5m`, `2026-10-01 UTC` | One exact daily ZIP from `data.binance.vision`; 13,773 raw bytes; publisher checksum and archive SHA-256 both `10cd0734819af381d7cd032c84ba4a9a080a57bba1f97e8e71d45a16f27b067e`; extracted CSV SHA-256 `77f4af057831db20ac57bfc50fee3c73a63d0b474d21c89e08d51ec1f2588243`; normalized candle digest `e3b1971428cb65e7bb512e0aa631fc92cf4715fac765a67827e49e598a853edb`; 288 complete, ordered, unique five-minute rows. | Local historical market artifact `AVAILABLE` only after both the raw archive checksum evidence and normalized candle digest verify. Source object `Last-Modified=2026-10-02T09:20:12Z`. It is not a live feed and does not establish current market state. No engine, workflow, research, freshness, runtime, order, fill, or outcome status is inferred. |
+
+- Raw ZIP and official `.CHECKSUM` are retained under `missions/QO-PD001/data/raw/`; normalized `qo.public-market-candles.v1` is in `src/data/public-market/btcusdt-5m-2026-10-01.json`. The contract keeps the original source close timestamp and separately computes the exclusive interval end. It is explicitly separate from `qo.replay-dataset.v1`.
+- The Market Data Explorer draws only the source candle prefix through its playback cursor. The production strategy Replay V1 allowlists remain empty and QO-M060 remains `PARTIAL`; no market data was admitted to strategy replay.
+- The official README and terms were read on `github.com` during preflight, outside PD001's explicit `data.binance.vision` public-network host allowlist. This deviation is disclosed in `missions/QO-PD001/SECURITY_REVIEW.md`; only the approved Binance data and checksum URLs were used for acquisition.
+- QO-PD001 closes `PARTIAL` due that preflight scope deviation. Exact source evidence, contract semantics, test results, browser observations, and remaining risks are in `missions/QO-PD001/`.
