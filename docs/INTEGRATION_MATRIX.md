@@ -1,4 +1,4 @@
-# Integration matrix — source snapshot accepted at M030, reviewed through QO-M070
+# Integration matrix — source snapshot accepted at M030, reviewed through QO-FE001
 
 Source snapshot checked at `2026-10-15T22:09:14.705Z` (2026-10-16 05:09:14.705 +07) and reused by M040–M070; M070 did not refresh external repository revisions. This matrix records committed document/schema evidence only. Workflow, research, freshness, runtime, market state and trading outcomes are independent fields; unsupported values remain `UNKNOWN`.
 
@@ -76,3 +76,11 @@ QO-M040 adds derived workspaces over the accepted M030 status and a fixed set of
 - The Mission Center reads fixed M070 metadata and selects the separate core-acceptance manifest/receipt while keeping the shared metadata history identity `QO-FOUNDATION-001`. It preserves M060 `PARTIAL`, treats the asserted receipt as metadata rather than authentication, and leaves later missions outside scope.
 - `missions/QO-M070/MISSION_REPORT.md` records the browser/API acceptance, exact test commands, unknowns, screenshot export limitation, and reviewer findings. No M070 change added trading PnL, orders, fills, market events, runtime feeds, replay data, or source-project writes.
 - No QO-RS002 or later mission is authorized by the M070 receipt. The Futures Git metadata/index race and local parent-path replacement race remain disclosed.
+
+## QO-FE001 Futures historical export capability review
+
+- QO-FE001 revalidated the accepted Futures repository identity at `adaptive-futures`, `main`, HEAD `594f0486e52a74676a0e1b8b7f8a6475697c999b`, and inspected a bounded set of exact committed documentation/code blobs. It did not refresh or replace the existing M030 workflow evidence snapshot.
+- The reviewed scanner replay types represent evaluation results and metrics; the universe snapshot types represent instrument eligibility. They do not provide a verified historical market candle/event dataset or export path. The persistence architecture document mentions an existing public-data recorder and bounded conversion, but its implementation and applicability to Futures historical research were not verified.
+- No exact historical artifact path, source-data hash, run/dataset identity, source mode, candle/time semantics, event schema, or fill assumption is approved. Futures replay availability therefore remains `UNKNOWN`; QO-M060 remains `PARTIAL`.
+- QO-FE001 did not read data instances, run source code, modify a trading repository, change the replay allowlist, or activate data collection. The production replay allowlist remains empty for all projects. The bounded metadata-enumeration deviation and remaining Git metadata race are detailed in `missions/QO-FE001/MISSION_REPORT.md`.
+- The next safe step requires owner selection of one exact immutable artifact or a new narrowly scoped authorization naming safe recorder/storage/schema code paths. QO-FE001 does not authorize capture, QO-RS002, or any trading activity.

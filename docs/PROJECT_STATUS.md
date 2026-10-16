@@ -88,3 +88,11 @@ QO-M070 Monitoring Core acceptance results:
 - No eligible run metrics, trade-event instances, runtime feeds, market state, orders, fills, outcomes, or restricted datasets are connected.
 - No eligible replay/backtest source is connected. Full replay integration remains unverified until the owner approves one exact historical artifact and its repository identity, immutable revision, relative path/hash, source mode, time semantics/schema, and fill assumptions where applicable.
 - QO-M060 remains `PARTIAL` after its source-blocked closeout. QO-M070 has a separate receipt and closes `PASS` only for the Monitoring Core acceptance scope. No QO-RS002 or later mission is authorized by the M070 receipt.
+
+## QO-FE001 Futures historical export capability review
+
+- QO-FE001 rechecked the accepted `adaptive-futures` identity at `main`, HEAD `594f0486e52a74676a0e1b8b7f8a6475697c999b`, and reviewed exact committed source documentation/code blobs only. The detailed findings are in `missions/QO-FE001/`.
+- The reviewed `ScannerReplayPoint`, `ScannerReplayResult`, and metrics types represent scanner evaluation output, not a historical candle/event dataset. Reviewed universe snapshots represent eligibility decisions. No exact historical export path or immutable dataset artifact was verified.
+- A source architecture document mentions a public-data recorder and bounded raw-to-canonical conversion, but the implementation and connection to Futures historical research remain unverified. Historical replay fields remain `UNKNOWN` and QO-M060 remains `PARTIAL`.
+- QO-FE001 closes `PARTIAL`: the exact artifact route is unresolved. It did not capture data, execute source code, modify the Futures repository, or alter the empty Replay V1 production allowlist. A recursive path-metadata enumeration deviation by a read-only helper is disclosed in the mission report; that enumeration opened no blob content, and the subsequent exact-path review opened no dataset content.
+- The next action requires an owner-selected exact immutable artifact and one-time capture authorization, or a new bounded static-review authorization naming exact safe recorder/storage/schema paths. QO-FE001 does not authorize QO-RS002 or trading activity.
