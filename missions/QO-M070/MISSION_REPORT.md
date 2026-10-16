@@ -13,7 +13,7 @@ Status: **PASS** for the Monitoring Core acceptance scope only. This is not full
 ## Repo branch / HEAD
 
 - Mission-start repository state: branch `main`, HEAD `84fe1f9f6169d4a6a812edd16cfe47875446646f`, clean.
-- The implementation and closeout commits are local only. The exact final Git HEAD and clean/dirty result are reported in the completion handoff because this report is part of the closeout commit.
+- The implementation is committed locally. The exact final Git HEAD and clean/dirty result are reported in the completion handoff because this report is included in the closeout commit.
 
 ## Outcome and delivered changes
 
