@@ -152,3 +152,11 @@ QO-M040 adds derived workspaces over the accepted M030 status and a fixed set of
 ## QO-FW001 scope note
 
 QO-FW001 makes no change to the three source-project integrations represented above and did not refresh their source revisions or invoke the Global Monitor endpoint. It adds Observatory-local navigation, reporting preview, mission metadata, local display preferences, and a historical Market Data reuse path. Futures and Polymarket statuses remain exactly as supported by the accepted source evidence in this matrix; OV1 source identity remains `UNKNOWN`. These local UI capabilities do not supply engine research/runtime, Replay datasets, orders, fills, or PnL. The fixed policy manifest for QO-FW001 retains `owner_authorized: false` and its authorization reference is only the attached instruction metadata. See `missions/QO-FW001/SECURITY_AND_SOURCE_BOUNDARIES.md` and `missions/QO-FW001/MISSION_REPORT.md`.
+
+## QO-FW002 — Full Web V1 owner acceptance closure
+
+- The owner attested that all eight QO-FW001 workflows passed and reported “No additional defects reported.” This is `OWNER_ATTESTATION_ONLY`, with no screenshots, browser version, observation timestamp, measured viewport/zoom, or browser-session build binding. The owner-tested build ID remains `UNKNOWN`.
+- The local release verdict is `LOCAL_FULL_WEB_V1_ACCEPTED_WITH_LIMITATIONS` for local read-only research scope only. This does not alter the source snapshot or claim engine integration, runtime, current market state, trading metrics, or strategy Replay availability.
+- QO-FW002 preserves the 58/95 previously verified weight, records 14/95 as owner-attested workflow criteria, and leaves 23/95 unverified. Independent browser E2E remains 0/8. Full mapping is in `missions/QO-FW002/ACCEPTANCE_MATRIX_RECONCILIATION.md`.
+- The normalized public-market artifact digest and empty production Replay V1 allowlists were rechecked using Observatory-local files and tests. No trading-source repository, protected dataset, collector, live feed, order path, or new source was accessed or modified.
+- QO-M060 remains `PARTIAL`; Futures/Polymarket/OV1 engine research and runtime remain `UNKNOWN` under the accepted evidence. The known Futures Git metadata/index race remains. QO-FW002 is a documentation-only acceptance closeout and does not authorize a later mission.

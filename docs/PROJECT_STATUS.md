@@ -164,3 +164,12 @@ QO-M070 Monitoring Core acceptance results:
 - QO-FW001 closes `PARTIAL`: automated checks and fixed local API smoke pass, but automated browser access was expressly denied. All eight cross-workspace workflows remain browser-unverified; desktop/mobile Light/Dark, 375px layout, and 125% zoom have no QO-FW001 observation or screenshots. The exact owner handoff is `missions/QO-FW001/OWNER_FINAL_ACCEPTANCE.md`.
 - The fixed local Mission Center report declaration is not a tracker receipt or proof of execution. The separate full-web campaign remains `owner_authorized: false` in its policy manifest; authorization is represented as an attached instruction reference with no fabricated runtime timestamp.
 - Exact code and final evidence commits, build ID/source revision, test commands, local API assertions, and remaining limitations are in `missions/QO-FW001/MISSION_REPORT.md` and companion mission artifacts. No later mission is started or authorized by QO-FW001.
+
+## QO-FW002 — formal owner acceptance and release closure
+
+- QO-FW002 closes `PASS` for acceptance-closure only. The bounded local release verdict is `LOCAL_FULL_WEB_V1_ACCEPTED_WITH_LIMITATIONS` for `LOCAL_RESEARCH_READ_ONLY`; this is not a live-readiness or engine-integration claim.
+- The owner reported all eight QO-FW001 workflows `PASS` and “No additional defects reported.” The evidence level is `OWNER_ATTESTATION_ONLY`; QO-FW001 remains historically `PARTIAL`, and its report was not rewritten.
+- The weighted matrix remains 37 criteria / 95 total weight: 58 previously verified, 14 owner-attested workflow weight, and 23 still unverified. Independent browser E2E remains 0/8. `OWNER_TESTED_BUILD_ID = UNKNOWN`.
+- The prior QO-FW001 compiled source revision and Next build ID remain historical evidence only. A listener on `127.0.0.1:3003` (PID 17300) had unknown identity during QO-FW002 and was left untouched; no production build or browser automation was performed.
+- QO-FW002 reran the required non-invasive suites successfully and rechecked the public-market normalized digest and empty Replay V1 allowlists. The verification detail, release exclusions, and safe local startup procedure are recorded in `missions/QO-FW002/`.
+- Engine research/runtime, trade records, orders, fills, outcomes, and strategy Replay eligibility remain `UNKNOWN` or source-blocked as already recorded. QO-M060 remains `PARTIAL`; no engine source or status was changed. This campaign is finished and no later mission was started.
