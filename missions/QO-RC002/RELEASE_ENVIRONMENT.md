@@ -32,4 +32,4 @@ At preflight, the root checkout was clean at baseline revision 5e2857fa06e5c026b
 
 The fresh release worktree had no existing runner lock, build output, or task-owned process. It was advanced from the expected baseline to b804a2ad60a4ef445feb0535d3258e9cb9b0006e for the narrow Windows checkout fix described in PRODUCTION_VERIFICATION.md. Its .next-qo-full-web output and .qo-runtime files belong to that worktree. The latter contains the bounded QA Research Lab run recorded in PRODUCTION_VERIFICATION.md and the local lifecycle log. No source trading repository was edited, built, or executed.
 
-The worktree was created detached at the exact tested revision and remains registered for the owner acceptance session. It was not reset, cleaned, deleted, or pushed.
+The worktree was created detached at the expected baseline, then advanced to the exact tested revision b804a2ad60a4ef445feb0535d3258e9cb9b0006e. It remains registered there for the owner acceptance session. It was not reset, cleaned, deleted, or pushed.
