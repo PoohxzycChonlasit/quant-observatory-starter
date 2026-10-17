@@ -136,10 +136,10 @@ def read_state(root: Path, campaign: dict) -> dict:
             "authorizations": {}, "missions": {}, "checkpoints": []}
 
 
-def mission_campaign_id(record: dict, state: dict) -> str:
-    """Old records have no explicit campaign label; preserve them as legacy history."""
+def mission_campaign_id(record: dict) -> str | None:
+    """Return only an explicit per-record campaign label; legacy records stay unknown."""
     campaign_id = record.get("campaign_id")
-    return campaign_id if isinstance(campaign_id, str) else state["campaign_id"]
+    return campaign_id if isinstance(campaign_id, str) else None
 
 
 def mission_status(state: dict, mid: str) -> str:
@@ -186,12 +186,17 @@ def execute(root: Path, args: argparse.Namespace) -> str:
     if cmd == "status":
         lines=[f"Campaign selection: {campaign['campaign_id']} — metadata only, no automatic agent execution",
                f"Shared mission history: {state['campaign_id']}; paused: {state['paused']}; Heavy concurrency policy: {campaign['max_heavy_concurrency']}"]
-        lines.extend(
-            f"{key}: {mission_status(state,key)} | deps: {', '.join(missions[key]['dependencies']) or '-'} | "
-            f"owner receipt: {'YES' if key in state['authorizations'] else 'NO'} | "
-            f"receipt campaign: {mission_campaign_id(state['authorizations'].get(key, {}), state) if key in state['authorizations'] else 'UNKNOWN'}"
-            for key in campaign["missions"]
-        )
+        for key in campaign["missions"]:
+            has_authorization = key in state["authorizations"]
+            receipt_campaign_id = (
+                mission_campaign_id(state["authorizations"][key])
+                if has_authorization else None
+            )
+            lines.append(
+                f"{key}: {mission_status(state,key)} | deps: {', '.join(missions[key]['dependencies']) or '-'} | "
+                f"owner receipt: {'YES' if has_authorization else 'NO'} | "
+                f"receipt campaign: {receipt_campaign_id if receipt_campaign_id is not None else 'UNKNOWN'}"
+            )
         return "\n".join(lines)
     if cmd == "next":
         can=ready(campaign, missions, state)
@@ -219,7 +224,7 @@ def execute(root: Path, args: argparse.Namespace) -> str:
         authorization = state["authorizations"].get(mid)
         if not isinstance(authorization, dict) or not isinstance(authorization.get("receipt"), str):
             raise ValueError("owner receipt absent; no authorization assumed")
-        if mission_campaign_id(authorization, state) != campaign["campaign_id"]:
+        if mission_campaign_id(authorization) != campaign["campaign_id"]:
             raise ValueError("owner receipt was recorded for a different campaign identity")
         state["missions"][mid] = {
             "status": "RUNNING",
@@ -232,7 +237,7 @@ def execute(root: Path, args: argparse.Namespace) -> str:
     elif cmd == "checkpoint":
         if mission_status(state, mid) not in {"RUNNING", "VERIFYING"}:
             raise ValueError("mission must be active before checkpoint")
-        if mission_campaign_id(state["missions"].get(mid, {}), state) != campaign["campaign_id"]:
+        if mission_campaign_id(state["missions"].get(mid, {})) != campaign["campaign_id"]:
             raise ValueError("mission belongs to a different campaign identity")
         if not args.note or not args.note.strip():
             raise ValueError("checkpoint note required")
@@ -243,7 +248,7 @@ def execute(root: Path, args: argparse.Namespace) -> str:
     elif cmd == "verify":
         if mission_status(state, mid)!="RUNNING":
             raise ValueError("mission must be RUNNING")
-        if mission_campaign_id(state["missions"].get(mid, {}), state) != campaign["campaign_id"]:
+        if mission_campaign_id(state["missions"].get(mid, {})) != campaign["campaign_id"]:
             raise ValueError("mission belongs to a different campaign identity")
         state["missions"][mid]["status"]="VERIFYING"
         msg=f"{mid}: VERIFYING (no tests run automatically)."
@@ -252,10 +257,10 @@ def execute(root: Path, args: argparse.Namespace) -> str:
             raise ValueError("mission must be VERIFYING")
         if args.status not in VALID_FINAL:
             raise ValueError("unknown final status")
-        if mission_campaign_id(state["missions"].get(mid, {}), state) != campaign["campaign_id"]:
+        if mission_campaign_id(state["missions"].get(mid, {})) != campaign["campaign_id"]:
             raise ValueError("mission belongs to a different campaign identity")
         authorization = state["authorizations"].get(mid)
-        if not isinstance(authorization, dict) or mission_campaign_id(authorization, state) != campaign["campaign_id"]:
+        if not isinstance(authorization, dict) or mission_campaign_id(authorization) != campaign["campaign_id"]:
             raise ValueError("owner receipt was recorded for a different campaign identity")
         receipt=state["missions"][mid]["receipt"]
         report_verified(root/"missions"/mid/"MISSION_REPORT.md", mid, receipt)

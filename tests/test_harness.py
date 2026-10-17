@@ -29,8 +29,8 @@ class MissionPolicyTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'owner receipt absent'):
             missionctl.execute(self.root,argparse.Namespace(action='start',id='QO-M000'))
     def test_bad_report_cannot_complete(self):
-        self.s['authorizations']['QO-M000']={'receipt':'OWNER-2026-001'}
-        self.s['missions']['QO-M000']={'status':'VERIFYING','receipt':'OWNER-2026-001'}
+        self.s['authorizations']['QO-M000']={'receipt':'OWNER-2026-001','campaign_id':'QO-FOUNDATION-001'}
+        self.s['missions']['QO-M000']={'status':'VERIFYING','receipt':'OWNER-2026-001','campaign_id':'QO-FOUNDATION-001'}
         missionctl.write_atomic(self.root/'.harness_runtime/mission_state.json',self.s)
         import argparse
         with self.assertRaisesRegex(ValueError,'missing the owner authorization receipt'):
@@ -154,6 +154,105 @@ class MissionPolicyTests(unittest.TestCase):
         self.assertEqual(state['missions']['QO-M050']['campaign_id'],'QO-DIAGNOSTICS-001')
         with self.assertRaisesRegex(ValueError,'different campaign identity'):
             missionctl.execute(self.root,argparse.Namespace(action='verify',id='QO-M050',campaign_id='QO-FOUNDATION-001'))
+    def test_legacy_campaign_identity_is_unknown_and_status_keeps_receipt_private(self):
+        import argparse
+        receipt='synthetic private legacy receipt fixture'
+        self.s['authorizations']['QO-M000']={
+            'receipt':receipt,
+            'recorded_at_utc':'2026-10-16T00:00:00+00:00',
+        }
+        state_path=self.root/'.harness_runtime/mission_state.json'
+        missionctl.write_atomic(state_path,self.s)
+        original_state=state_path.read_bytes()
+
+        self.assertIsNone(missionctl.mission_campaign_id(self.s['authorizations']['QO-M000']))
+        output=missionctl.execute(self.root,argparse.Namespace(action='status'))
+
+        self.assertIn('QO-M000: PLANNED | deps: - | owner receipt: YES | receipt campaign: UNKNOWN',output)
+        self.assertNotIn(receipt,output)
+        self.assertEqual(state_path.read_bytes(),original_state)
+    def test_explicit_campaign_identity_is_preserved(self):
+        campaign_ids=[
+            'QO-FOUNDATION-001',
+            'QO-DIAGNOSTICS-001',
+            'QO-REPLAY-RESEARCH-001',
+            'QO-CORE-ACCEPTANCE-001',
+        ]
+        for campaign_id in campaign_ids:
+            with self.subTest(campaign_id=campaign_id):
+                self.assertEqual(
+                    missionctl.mission_campaign_id({'campaign_id':campaign_id}),
+                    campaign_id,
+                )
+        self.assertIsNone(missionctl.mission_campaign_id({}))
+    def test_missing_authorization_identity_cannot_start_in_shared_foundation_history(self):
+        import argparse
+        receipt='QO-FOUNDATION-001 synthetic legacy receipt fixture'
+        self.s['authorizations']['QO-M000']={
+            'receipt':receipt,
+            'recorded_at_utc':'2026-10-16T00:00:00+00:00',
+        }
+        state_path=self.root/'.harness_runtime/mission_state.json'
+        missionctl.write_atomic(state_path,self.s)
+        original_state=state_path.read_bytes()
+
+        with self.assertRaisesRegex(ValueError,'different campaign identity'):
+            missionctl.execute(
+                self.root,
+                argparse.Namespace(action='start',id='QO-M000',campaign_id='QO-FOUNDATION-001'),
+            )
+        self.assertEqual(state_path.read_bytes(),original_state)
+    def test_missing_authorization_identity_cannot_complete_scoped_mission(self):
+        import argparse
+        receipt='QO-FOUNDATION-001 synthetic legacy receipt fixture'
+        self.s['authorizations']['QO-M000']={
+            'receipt':receipt,
+            'recorded_at_utc':'2026-10-16T00:00:00+00:00',
+        }
+        self.s['missions']['QO-M000']={
+            'status':'VERIFYING',
+            'receipt':receipt,
+            'campaign_id':'QO-FOUNDATION-001',
+        }
+        state_path=self.root/'.harness_runtime/mission_state.json'
+        missionctl.write_atomic(state_path,self.s)
+        original_state=state_path.read_bytes()
+
+        with self.assertRaisesRegex(ValueError,'different campaign identity'):
+            missionctl.execute(
+                self.root,
+                argparse.Namespace(action='complete',id='QO-M000',status='PASS',campaign_id='QO-FOUNDATION-001'),
+            )
+        self.assertEqual(state_path.read_bytes(),original_state)
+    def test_missing_mission_identity_rejects_each_scoped_transition(self):
+        import argparse
+        receipt='QO-FOUNDATION-001 synthetic scoped transition fixture'
+        self.s['authorizations']['QO-M000']={
+            'receipt':receipt,
+            'campaign_id':'QO-FOUNDATION-001',
+            'recorded_at_utc':'2026-10-16T00:00:00+00:00',
+        }
+        transitions=[
+            ('checkpoint','RUNNING',{'note':'bounded fixture checkpoint'}),
+            ('verify','RUNNING',{}),
+            ('complete','VERIFYING',{'status':'PASS'}),
+        ]
+        for action,status,extra in transitions:
+            with self.subTest(action=action):
+                self.s['missions']['QO-M000']={'status':status,'receipt':receipt}
+                state_path=self.root/'.harness_runtime/mission_state.json'
+                missionctl.write_atomic(state_path,self.s)
+                original_state=state_path.read_bytes()
+                args=argparse.Namespace(
+                    action=action,
+                    id='QO-M000',
+                    campaign_id='QO-FOUNDATION-001',
+                    **extra,
+                )
+
+                with self.assertRaisesRegex(ValueError,'different campaign identity'):
+                    missionctl.execute(self.root,args)
+                self.assertEqual(state_path.read_bytes(),original_state)
     def test_campaign_identity_mismatch_in_runtime_fails_closed(self):
         self.s['campaign_id']='QO-DIAGNOSTICS-001'
         missionctl.write_atomic(self.root/'.harness_runtime/mission_state.json',self.s)
