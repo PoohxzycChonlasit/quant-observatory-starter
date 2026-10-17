@@ -74,3 +74,4 @@ Source project strategy/risk decisions remain inside their repositories. UI is r
 ## What is and is not frozen
 
 Product purpose, owner safety boundaries and design DNA are locked. Implementation choices are documented in mission reports and remain subject to verification. Improvement of bugs, accessibility or performance is allowed within design constraints; commercial expansion, auto-repair, auto-trading and public SaaS are excluded.
+# quant-observatory-starter
