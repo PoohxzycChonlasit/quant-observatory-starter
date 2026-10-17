@@ -2,7 +2,7 @@ import { readPublicMarketCatalog, PublicMarketCatalogAdapterError } from "@/lib/
 import { resolvePublicMarketCatalogReadState } from "@/lib/public-market-catalog-contract.js";
 import {
   createResearchDatasetProvenance,
-  createResearchRun,
+  createResearchRunV2,
   RESEARCH_LAB_CATALOG_SHA256,
   RESEARCH_LAB_REQUEST_SCHEMA,
   validateResearchLabConfig,
@@ -145,7 +145,7 @@ export async function POST(request: Request) {
   try {
     const config = validateResearchLabConfig((body as Record<string, unknown>).config);
     const { dataset, provenance } = await readVerifiedDataset();
-    const run = createResearchRun(dataset.candles, provenance, config);
+    const run = createResearchRunV2(dataset.candles, provenance, config);
     try {
       const saved = await saveResearchRun(run);
       return Response.json({ status: "saved", storage: saved, run }, {

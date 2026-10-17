@@ -1,6 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "react";
+import {
+  RESEARCH_LAB_DECISION_REASON_EXPLANATIONS,
+  RESEARCH_LAB_DECISION_TRACE_SCHEMA,
+} from "@/lib/research-lab-decision-trace.js";
 
 type FormState = {
   fast_period: number;
@@ -121,6 +125,30 @@ type EvaluationPeriod = { start_utc: string; end_utc_exclusive: string; observed
 type SampleAssessment = { caveat: string; ohlcv_limitations: string[]; forward_segment_status: string };
 type RiskLimitEvent = { status: string; signal_timestamp_utc: string; observed_drawdown_fraction: number; threshold_fraction: number; flattening_timing: string };
 type UnfilledSignal = { action: string; reason: string; signal_timestamp_utc: string; status: string };
+type DecisionCandleReference = {
+  source_day_index: number;
+  date_utc: string;
+  row_index_in_partition: number;
+  source_open_time_ms: number;
+  source_close_time_ms: number;
+};
+type DecisionTraceEvent = {
+  sequence: number;
+  event_type: string;
+  action: string;
+  reason_code: string;
+  decision_reason_code: keyof typeof RESEARCH_LAB_DECISION_REASON_EXPLANATIONS;
+  risk_disposition: string;
+  decision_time_utc: string;
+  source_candle: DecisionCandleReference;
+  disposition: string;
+  disposition_time_utc: string;
+  fill_index: number | null;
+  execution_candle: DecisionCandleReference | null;
+  unfilled_status: string | null;
+  risk_observation: { observed_drawdown_fraction: number; threshold_fraction: number; flattening_timing: string } | null;
+};
+type DecisionTrace = { schema_version: string; events: DecisionTraceEvent[] };
 
 type ResearchRun = {
   schema_version: string;
@@ -142,6 +170,7 @@ type ResearchRun = {
   daily_equity_curve: DailyEquityPoint[];
   parameter_sensitivity: ParameterSensitivity[];
   fee_slippage_sensitivity: FeeSlippageSensitivity[];
+  decision_trace?: DecisionTrace;
 };
 
 type RunSummary = {
@@ -231,8 +260,45 @@ function isRunSummary(value: unknown): value is RunSummary {
     && typeof value.evaluation_period.interval_ms === "number";
 }
 
+function hasExactKeys(value: unknown, keys: string[]): value is Record<string, unknown> {
+  return isRecord(value) && Object.keys(value).sort().join(",") === [...keys].sort().join(",");
+}
+
+function isDecisionCandleReference(value: unknown): value is DecisionCandleReference {
+  return hasExactKeys(value, ["source_day_index", "date_utc", "row_index_in_partition", "source_open_time_ms", "source_close_time_ms"])
+    && typeof value.source_day_index === "number" && Number.isSafeInteger(value.source_day_index)
+    && typeof value.date_utc === "string" && typeof value.row_index_in_partition === "number"
+    && Number.isSafeInteger(value.row_index_in_partition) && value.row_index_in_partition >= 0 && value.row_index_in_partition < 288
+    && typeof value.source_open_time_ms === "number" && Number.isSafeInteger(value.source_open_time_ms)
+    && typeof value.source_close_time_ms === "number" && Number.isSafeInteger(value.source_close_time_ms);
+}
+
+function isDecisionTrace(value: unknown): value is DecisionTrace {
+  if (!hasExactKeys(value, ["schema_version", "events"]) || value.schema_version !== RESEARCH_LAB_DECISION_TRACE_SCHEMA
+    || !Array.isArray(value.events) || value.events.length > 8641) return false;
+  return value.events.every((event, index) => hasExactKeys(event, [
+    "sequence", "event_type", "action", "reason_code", "decision_reason_code", "risk_disposition",
+    "decision_time_utc", "source_candle", "disposition", "disposition_time_utc", "fill_index",
+    "execution_candle", "unfilled_status", "risk_observation",
+  ]) && event.sequence === index + 1
+    && (event.event_type === "CROSSOVER_CANDIDATE" || event.event_type === "RISK_TRIGGER")
+    && typeof event.action === "string" && typeof event.reason_code === "string"
+    && typeof event.decision_reason_code === "string" && Object.hasOwn(RESEARCH_LAB_DECISION_REASON_EXPLANATIONS, event.decision_reason_code)
+    && typeof event.risk_disposition === "string" && typeof event.decision_time_utc === "string"
+    && isDecisionCandleReference(event.source_candle) && typeof event.disposition === "string"
+    && typeof event.disposition_time_utc === "string"
+    && (event.fill_index === null || (typeof event.fill_index === "number" && Number.isSafeInteger(event.fill_index)))
+    && (event.execution_candle === null || isDecisionCandleReference(event.execution_candle))
+    && (event.unfilled_status === null || typeof event.unfilled_status === "string")
+    && (event.risk_observation === null || (hasExactKeys(event.risk_observation, ["observed_drawdown_fraction", "threshold_fraction", "flattening_timing"])
+      && typeof event.risk_observation.observed_drawdown_fraction === "number"
+      && typeof event.risk_observation.threshold_fraction === "number"
+      && typeof event.risk_observation.flattening_timing === "string")));
+}
+
 function isResearchRun(value: unknown): value is ResearchRun {
-  return isRecord(value) && typeof value.run_id === "string" && /^[0-9a-f]{64}$/.test(value.run_id)
+  if (!isRecord(value) || !(value.schema_version === "qo.research-lab-run.v1" || value.schema_version === "qo.research-lab-run.v2")) return false;
+  return typeof value.run_id === "string" && /^[0-9a-f]{64}$/.test(value.run_id)
     && typeof value.output_sha256 === "string" && value.classification === "HYPOTHETICAL_OFFLINE_SIMULATION"
     && isRunConfig(value.config) && isRunMetrics(value.metrics)
     && isDatasetProvenance(value.dataset_provenance)
@@ -241,7 +307,10 @@ function isResearchRun(value: unknown): value is ResearchRun {
     && Array.isArray(value.daily_equity_curve) && value.daily_equity_curve.every((point) => isRecord(point) && typeof point.date_utc === "string" && typeof point.equity_usdt === "number")
     && Array.isArray(value.parameter_sensitivity) && Array.isArray(value.fee_slippage_sensitivity)
     && isRecord(value.strategy) && isRecord(value.evaluation_period) && isRecord(value.execution_model)
-    && isRecord(value.warm_up) && isRecord(value.sample_assessment);
+    && isRecord(value.warm_up) && isRecord(value.sample_assessment)
+    && (value.schema_version === "qo.research-lab-run.v1"
+      ? value.decision_trace === undefined
+      : isDecisionTrace(value.decision_trace));
 }
 
 function parseIndex(value: unknown): IndexData | null {
@@ -321,6 +390,12 @@ function StatusLabel({ children, status }: { children: string; status: "availabl
 
 function Metric({ label, value, detail }: { label: string; value: string; detail?: string }) {
   return <div className="research-lab-metric"><span>{label}</span><strong>{value}</strong>{detail ? <small>{detail}</small> : null}</div>;
+}
+
+function CandleReference({ label, source }: { label: string; source: { reference: DecisionCandleReference; sourceDay: SourceDay } | null }) {
+  if (!source) return <p><b>{label}</b><br />UNKNOWN — the referenced source-day manifest is unavailable.</p>;
+  const { reference, sourceDay } = source;
+  return <p><b>{label}</b><br />{reference.date_utc} · row {reference.row_index_in_partition} · {displayUtc(new Date(reference.source_open_time_ms).toISOString())} to {displayUtc(new Date(reference.source_close_time_ms).toISOString())}<br />Partition {sourceDay.normalized_partition_path}<br />SHA-256 {sourceDay.normalized_partition_sha256}</p>;
 }
 
 export default function ResearchLabWorkspace() {
@@ -419,7 +494,9 @@ export default function ResearchLabWorkspace() {
     try {
       const response = await fetch("/api/research-lab/backup", { cache: "no-store" });
       const value: unknown = await response.json();
-      if (!response.ok || !isRecord(value) || value.schema_version !== "qo.research-lab-backup.v1" || !Array.isArray(value.runs)) {
+      if (!response.ok || !isRecord(value)
+        || !["qo.research-lab-backup.v1", "qo.research-lab-backup.v2"].includes(String(value.schema_version))
+        || !Array.isArray(value.runs)) {
         throw new Error(readErrorCode(value, "RESEARCH_LAB_BACKUP_EXPORT_FAILED"));
       }
       const blob = new Blob([`${JSON.stringify(value)}\n`], { type: "application/json" });
@@ -561,7 +638,7 @@ export default function ResearchLabWorkspace() {
         </section>
       </div>
 
-      {selectedRead && selectedRun ? <RunDetail run={selectedRun} onExportReport={exportRunReport} exportBusy={reportExportBusyId === selectedRun.run_id} /> : null}
+      {selectedRead && selectedRun ? <RunDetail key={selectedRun.run_id} run={selectedRun} onExportReport={exportRunReport} exportBusy={reportExportBusyId === selectedRun.run_id} /> : null}
 
       <section className="panel research-lab-runs-panel" aria-label="Saved run comparison">
         <div className="panel-heading"><div><p className="eyebrow">LOCAL MANIFESTS / SAME FIXED PERIOD</p><h2>Run comparison</h2></div>
@@ -597,6 +674,15 @@ export default function ResearchLabWorkspace() {
 function RunDetail({ run, onExportReport, exportBusy }: { run: ResearchRun; onExportReport: (runId: string) => void; exportBusy: boolean }) {
   const metrics = run.metrics;
   const lastFills = run.fills.slice(-12).reverse();
+  const [tracePage, setTracePage] = useState(0);
+  const traceEvents = run.decision_trace?.events ?? [];
+  const tracePageSize = 25;
+  const tracePageCount = Math.max(1, Math.ceil(traceEvents.length / tracePageSize));
+  const visibleTraceEvents = traceEvents.slice(tracePage * tracePageSize, (tracePage + 1) * tracePageSize);
+  const sourceReference = (reference: DecisionCandleReference) => {
+    const sourceDay = run.dataset_provenance.source_days[reference.source_day_index];
+    return sourceDay ? { reference, sourceDay } : null;
+  };
   return (
     <section className="panel research-lab-result" aria-label="Selected hypothetical simulation result">
       <div className="panel-heading"><div><p className="eyebrow">HYPOTHETICAL_OFFLINE_SIMULATION / DETERMINISTIC OUTPUT</p><h2>Saved run evidence</h2></div><span className="research-lab-code">{run.schema_version}</span></div>
@@ -614,6 +700,37 @@ function RunDetail({ run, onExportReport, exportBusy }: { run: ResearchRun; onEx
       </div>
       <EquityChart points={run.daily_equity_curve} />
       <p className="research-lab-caveat">The portfolio curve is a hypothetical close-marked simulation. It is separate from market-price drawdown and from all engine metrics. No trading action occurred.</p>
+
+      {run.decision_trace ? <section className="research-lab-trace" aria-label="Chronological hypothetical decision trace">
+        <div className="research-lab-trace-heading"><div><h3>Decision trace</h3><p>Ordered simulated decisions · exact fixed-candle references · HYPOTHETICAL_OFFLINE_SIMULATION</p></div><span>{traceEvents.length} EVENTS</span></div>
+        {traceEvents.length === 0 ? <p className="research-lab-copy">No actionable crossover candidates or risk events occurred in this run.</p> : <>
+          <div className="research-lab-trace-list">
+            {visibleTraceEvents.map((event) => {
+              const source = sourceReference(event.source_candle);
+              const execution = event.execution_candle ? sourceReference(event.execution_candle) : null;
+              const fill = event.fill_index === null ? null : run.fills[event.fill_index];
+              return <details className="research-lab-trace-event" key={event.sequence}>
+                <summary><span>#{event.sequence} · {event.action}</span><span>{displayUtc(event.decision_time_utc)}</span><strong>{event.disposition}</strong></summary>
+                <div className="research-lab-trace-event-body">
+                  <p><b>Decision reason</b><br />{RESEARCH_LAB_DECISION_REASON_EXPLANATIONS[event.decision_reason_code]}</p>
+                  <p><b>Signal / risk</b><br />{event.reason_code} · {event.risk_disposition}</p>
+                  {event.risk_observation ? <p><b>Risk observation</b><br />Observed close-marked drawdown {formatPercent(event.risk_observation.observed_drawdown_fraction)} against {formatPercent(event.risk_observation.threshold_fraction)}; {event.risk_observation.flattening_timing}.</p> : null}
+                  <CandleReference label="Decision candle" source={source} />
+                  {execution ? <CandleReference label="Execution candle" source={execution} /> : null}
+                  {fill ? <p><b>Hypothetical fill</b><br />Fill {event.fill_index! + 1}: {fill.side} at {displayUtc(fill.execution_timestamp_utc)} · observed open {formatNumber(fill.observed_open_price, 4)} → modeled fill {formatNumber(fill.hypothetical_fill_price, 4)} · quantity {formatNumber(fill.quantity, 6)} · assumed fee {formatNumber(fill.fee_usdt)} USDT.</p> : null}
+                  {event.unfilled_status ? <p><b>Outcome</b><br />{event.unfilled_status}; no next observed candle was available inside the fixed period.</p> : null}
+                  {event.disposition === "SUPPRESSED" ? <p><b>Outcome</b><br />No hypothetical action was scheduled for this candidate.</p> : null}
+                </div>
+              </details>;
+            })}
+          </div>
+          <div className="research-lab-trace-pagination" aria-label="Decision trace pages">
+            <button type="button" className="text-button" onClick={() => setTracePage((page) => Math.max(0, page - 1))} disabled={tracePage === 0}>← Previous events</button>
+            <span>Page {tracePage + 1} of {tracePageCount} · events {tracePage * tracePageSize + 1}–{Math.min((tracePage + 1) * tracePageSize, traceEvents.length)}</span>
+            <button type="button" className="text-button" onClick={() => setTracePage((page) => Math.min(tracePageCount - 1, page + 1))} disabled={tracePage + 1 >= tracePageCount}>Next events →</button>
+          </div>
+        </>}
+      </section> : null}
 
       <div className="research-lab-detail-grid">
         <section><h3>Chronological sample distinction</h3><div className="research-lab-table-scroll" role="region" tabIndex={0} aria-label="Scroll sample segment table"><table className="research-lab-table research-lab-compact-table"><thead><tr><th>SEGMENT</th><th>STARTING EQUITY</th><th>ENDING EQUITY</th><th>RETURN</th><th>MAX DRAWDOWN</th></tr></thead><tbody>

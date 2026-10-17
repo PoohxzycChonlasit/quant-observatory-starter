@@ -2,7 +2,13 @@ import { randomUUID } from "node:crypto";
 import { open, lstat, mkdir, readdir, realpath, rename, unlink } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { canonicalResearchJson, summarizeResearchRun, validateResearchRun } from "./research-lab-model.js";
+import {
+  canonicalResearchJson,
+  RESEARCH_LAB_SCHEMA,
+  RESEARCH_LAB_SCHEMA_V2,
+  summarizeResearchRun,
+  validateResearchRun,
+} from "./research-lab-model.js";
 
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const RUNTIME_DIRECTORY = ".qo-runtime";
@@ -12,6 +18,7 @@ const MAX_RUNS = 20;
 const MAX_RUN_BYTES = 2 * 1024 * 1024;
 const MAX_STORE_BYTES = 20 * 1024 * 1024;
 const BACKUP_SCHEMA = "qo.research-lab-backup.v1";
+const BACKUP_SCHEMA_V2 = "qo.research-lab-backup.v2";
 const MAX_BACKUP_REQUEST_BYTES = MAX_STORE_BYTES + 64 * 1024;
 const CHUNK_BYTES = 16 * 1024;
 let saveQueue = Promise.resolve();
@@ -216,7 +223,8 @@ export function validateResearchLabBackup(value) {
   if (!plainRecord) throw new ResearchLabStoreError("RESEARCH_LAB_BACKUP_INVALID");
   const backup = /** @type {Record<string, any>} */ (value);
   if (!exactKeys(backup, ["schema_version", "runs"])
-    || backup.schema_version !== BACKUP_SCHEMA || !Array.isArray(backup.runs) || backup.runs.length > MAX_RUNS) {
+    || ![BACKUP_SCHEMA, BACKUP_SCHEMA_V2].includes(backup.schema_version)
+    || !Array.isArray(backup.runs) || backup.runs.length > MAX_RUNS) {
     throw new ResearchLabStoreError("RESEARCH_LAB_BACKUP_INVALID");
   }
 
@@ -224,7 +232,8 @@ export function validateResearchLabBackup(value) {
   let totalBytes = 0;
   const records = [];
   for (const run of backup.runs) {
-    if (!validateResearchRun(run) || ids.has(run.run_id)) {
+    if (!validateResearchRun(run) || ids.has(run.run_id)
+      || (backup.schema_version === BACKUP_SCHEMA && run.schema_version !== RESEARCH_LAB_SCHEMA)) {
       throw new ResearchLabStoreError("RESEARCH_LAB_BACKUP_INVALID");
     }
     const bytes = Buffer.from(canonicalResearchJson(run), "utf8");
@@ -236,14 +245,16 @@ export function validateResearchLabBackup(value) {
     ids.add(run.run_id);
     records.push({ run, bytes });
   }
-  return { schema_version: BACKUP_SCHEMA, runs: records.map(({ run }) => run), total_bytes: totalBytes, records };
+  return { schema_version: backup.schema_version, runs: records.map(({ run }) => run), total_bytes: totalBytes, records };
 }
 
 /** Export only validated records from the fixed Observatory-local store. */
 /** @param {string} repoRoot */
 export async function createResearchLabBackupAtRoot(repoRoot) {
   const current = await readResearchRunRecordsAtRoot(resolve(repoRoot));
-  const backup = validateResearchLabBackup({ schema_version: BACKUP_SCHEMA, runs: current.records.map(({ run }) => run) });
+  const runs = current.records.map(({ run }) => run);
+  const schemaVersion = runs.some((run) => run.schema_version === RESEARCH_LAB_SCHEMA_V2) ? BACKUP_SCHEMA_V2 : BACKUP_SCHEMA;
+  const backup = validateResearchLabBackup({ schema_version: schemaVersion, runs });
   return { schema_version: backup.schema_version, runs: backup.runs };
 }
 

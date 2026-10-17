@@ -9,6 +9,7 @@ import { resolvePublicMarketCatalogReadState } from "../src/lib/public-market-ca
 import {
   createResearchDatasetProvenance,
   createResearchRun,
+  createResearchRunV2,
   DEFAULT_RESEARCH_LAB_CONFIG,
   deriveSmaCrossoverSignals,
   RESEARCH_LAB_CLASSIFICATION,
@@ -38,6 +39,9 @@ const fixedDataset = fixedReadState.status === "ready" ? fixedReadState.dataset 
 const fixedProvenance = fixedDataset ? createResearchDatasetProvenance(fixedResponse) : null;
 const fixedRun = fixedDataset && fixedProvenance
   ? createResearchRun(fixedDataset.candles, fixedProvenance, DEFAULT_RESEARCH_LAB_CONFIG)
+  : null;
+const fixedV2Run = fixedDataset && fixedProvenance
+  ? createResearchRunV2(fixedDataset.candles, fixedProvenance, DEFAULT_RESEARCH_LAB_CONFIG)
   : null;
 
 function makeCandles(closes, opens = closes) {
@@ -112,6 +116,62 @@ test("stored run validation rejects nested schema drift even when output digest 
   assert.equal(validateResearchRun(withUnknownProvenance), false);
 });
 
+test("V2 trace is deterministic, causally referenced, fill-correlated, and run-ID separated", (t) => {
+  if (!fixedDataset || !fixedProvenance || !fixedRun || !fixedV2Run) return t.fail("Pinned source run is required for V2 trace tests.");
+  const second = createResearchRunV2(fixedDataset.candles, fixedProvenance, DEFAULT_RESEARCH_LAB_CONFIG);
+  assert.equal(fixedV2Run.schema_version, "qo.research-lab-run.v2");
+  assert.equal(fixedV2Run.classification, RESEARCH_LAB_CLASSIFICATION);
+  assert.equal(validateResearchRun(fixedV2Run), true);
+  assert.equal(fixedV2Run.run_id, second.run_id);
+  assert.equal(fixedV2Run.output_sha256, second.output_sha256);
+  assert.notEqual(fixedV2Run.run_id, fixedRun.run_id);
+  assert.deepEqual(fixedV2Run.metrics, fixedRun.metrics);
+  assert.deepEqual(fixedV2Run.fills, fixedRun.fills);
+  assert.deepEqual(fixedV2Run.risk_limit_event, fixedRun.risk_limit_event);
+  assert.deepEqual(fixedV2Run.unfilled_signal, fixedRun.unfilled_signal);
+  assert.equal(fixedV2Run.decision_trace.schema_version, "qo.research-lab-decision-trace.v1");
+  assert.ok(fixedV2Run.decision_trace.events.length <= 8_641);
+  assert.deepEqual(fixedV2Run.decision_trace.events.map((event) => event.sequence), fixedV2Run.decision_trace.events.map((_, index) => index + 1));
+  assert.deepEqual(fixedV2Run.decision_trace.events, second.decision_trace.events);
+
+  const linkedFillIndexes = new Set();
+  for (const event of fixedV2Run.decision_trace.events) {
+    const ref = event.source_candle;
+    const sourceDay = fixedProvenance.source_days[ref.source_day_index];
+    assert.equal(sourceDay.date_utc, ref.date_utc);
+    assert.equal(ref.source_open_time_ms, Date.parse(`${ref.date_utc}T00:00:00.000Z`) + ref.row_index_in_partition * intervalMs);
+    assert.equal(ref.source_close_time_ms, ref.source_open_time_ms + intervalMs - 1);
+    assert.equal(event.decision_time_utc, new Date(ref.source_close_time_ms).toISOString());
+    if (event.fill_index !== null) {
+      assert.ok(!linkedFillIndexes.has(event.fill_index));
+      linkedFillIndexes.add(event.fill_index);
+      const fill = fixedV2Run.fills[event.fill_index];
+      assert.equal(ref.source_open_time_ms, fill.signal_open_time_ms);
+      assert.equal(event.execution_candle.source_open_time_ms, fill.execution_open_time_ms);
+      assert.equal(event.disposition_time_utc, fill.execution_timestamp_utc);
+    }
+  }
+  assert.equal(linkedFillIndexes.size, fixedV2Run.fills.length);
+  assert.ok(Buffer.byteLength(JSON.stringify(fixedV2Run), "utf8") < 2 * 1024 * 1024);
+});
+
+test("V2 trace rejects refreshed-digest source-reference and fill-correlation tampering", (t) => {
+  if (!fixedV2Run) return t.fail("Pinned V2 source run is required for negative controls.");
+  for (const mutate of [
+    (run) => { run.decision_trace.events[0].source_candle.row_index_in_partition += 1; },
+    (run) => { run.decision_trace.events.find((event) => event.fill_index !== null).fill_index = 0xffff; },
+    (run) => { run.decision_trace.events[0].unapproved_field = true; },
+  ]) {
+    const invalid = structuredClone(fixedV2Run);
+    mutate(invalid);
+    invalid.output_sha256 = researchSha256(Object.fromEntries(
+      Object.entries(invalid).filter(([key]) => !["schema_version", "run_id", "output_sha256"].includes(key)),
+    ));
+    assert.equal(validateResearchRun(invalid), false);
+    assert.throws(() => serializeResearchRunReportMarkdown(invalid), (error) => error.code === "RESEARCH_LAB_STORED_RUN_INVALID");
+  }
+});
+
 test("Markdown run reports preserve validated provenance, simulation classification, and limits", (t) => {
   if (!fixedRun) return t.fail("Pinned source run is required for report serialization tests.");
   const report = serializeResearchRunReportMarkdown(fixedRun);
@@ -140,6 +200,23 @@ test("Markdown run reports preserve validated provenance, simulation classificat
   const changedRun = structuredClone(fixedRun);
   changedRun.metrics.ending_equity_usdt += 1;
   assert.throws(() => serializeResearchRunReportMarkdown(changedRun), (error) => error.code === "RESEARCH_LAB_STORED_RUN_INVALID");
+});
+
+test("V2 Markdown reports include deterministic explanations and exact decision provenance", (t) => {
+  if (!fixedV2Run) return t.fail("Pinned V2 source run is required for report verification.");
+  const report = serializeResearchRunReportMarkdown(fixedV2Run);
+  assert.match(report, /## Decision trace/);
+  assert.match(report, /HYPOTHETICAL_OFFLINE_SIMULATION/);
+  assert.ok(report.includes("ordered events below are deterministic simulator decisions"));
+  for (const event of fixedV2Run.decision_trace.events) {
+    const sourceDay = fixedV2Run.dataset_provenance.source_days[event.source_candle.source_day_index];
+    assert.ok(report.includes(sourceDay.normalized_partition_path));
+    assert.ok(report.includes(sourceDay.normalized_partition_sha256));
+    assert.ok(report.includes(String(event.source_candle.source_open_time_ms)));
+    assert.ok(report.includes(String(event.source_candle.source_close_time_ms)));
+    assert.ok(report.includes(event.reason_code.replaceAll("_", "\\_")));
+  }
+  assert.equal(serializeResearchRunReportMarkdown(fixedRun).includes("## Decision trace"), false);
 });
 
 test("SMA signals use completed closes and do not move when later candles change", () => {
@@ -176,6 +253,47 @@ test("fills happen at the next candle open with adverse slippage and fees", () =
   assert.ok(result.metrics.total_fees_usdt > 0);
   assert.ok(result.metrics.final_cash_usdt >= 0);
   assert.equal(result.metrics.open_position_at_period_end, false);
+});
+
+test("decision trace explains candidates, records risk dispositions, and leaves final actions unfilled", () => {
+  const riskConfig = { ...smallConfig, position_fraction: 0.25, max_drawdown_fraction: 0.02 };
+  const riskCandles = makeCandles([5, 4, 3, 7, 8, 1, 2], [5, 4, 3, 7, 8, 8, 2]);
+  const riskTrace = simulateSmaCrossover(riskCandles, riskConfig, { includeDecisionTrace: true }).decisionTrace;
+  assert.equal(riskTrace[0].event_type, "CROSSOVER_CANDIDATE");
+  const riskEvent = riskTrace.find((event) => event.event_type === "RISK_TRIGGER");
+  assert.ok(riskEvent);
+  assert.equal(riskEvent.decision_reason_code, "DRAWDOWN_TRIGGERED");
+  assert.equal(riskEvent.risk_disposition, "TRIGGERED_AND_HALTED");
+  assert.ok(riskEvent.risk_observation.observed_drawdown_fraction >= riskConfig.max_drawdown_fraction);
+  const haltedCandidate = riskTrace.find((event) => event.decision_reason_code === "RISK_LIMIT_HALTED");
+  assert.ok(haltedCandidate);
+  assert.equal(haltedCandidate.disposition, "SUPPRESSED");
+
+  const finalTrace = simulateSmaCrossover(crossoverCandles.slice(0, 4), smallConfig, { includeDecisionTrace: true }).decisionTrace;
+  assert.equal(finalTrace.at(-1).decision_reason_code, "ENTRY_QUEUED");
+  assert.equal(finalTrace.at(-1).disposition, "UNFILLED");
+  assert.equal(finalTrace.at(-1).unfilled_status, "NO_NEXT_OBSERVED_CANDLE");
+  assert.equal(finalTrace.at(-1).execution_candle_index, null);
+});
+
+test("decision trace for an observed prefix is unchanged when later candles change", () => {
+  const prefix = crossoverCandles.slice(0, 4);
+  const changedSuffix = makeCandles([50, 1, 70], [90, 20, 100]).map((candle, index) => ({
+    ...candle,
+    source_open_time_ms: startMs + (index + 4) * intervalMs,
+    source_close_time_ms: startMs + (index + 5) * intervalMs - 1,
+    start_utc: new Date(startMs + (index + 4) * intervalMs).toISOString(),
+    source_close_utc: new Date(startMs + (index + 5) * intervalMs - 1).toISOString(),
+    end_utc_exclusive: new Date(startMs + (index + 5) * intervalMs).toISOString(),
+  }));
+  const originalTrace = simulateSmaCrossover(prefix, smallConfig, { includeDecisionTrace: true }).decisionTrace;
+  const changedTrace = simulateSmaCrossover([...prefix, ...changedSuffix], smallConfig, { includeDecisionTrace: true }).decisionTrace;
+  const decisionFields = (event) => Object.fromEntries(Object.entries(event).filter(([key]) => ![
+    "disposition", "disposition_time_utc", "fill_index", "execution_candle", "execution_candle_index", "unfilled_status",
+  ].includes(key)));
+  assert.deepEqual(decisionFields(originalTrace[0]), decisionFields(changedTrace[0]));
+  assert.equal(originalTrace[0].source_candle_index, 3);
+  assert.equal(originalTrace[0].decision_reason_code, "ENTRY_QUEUED");
 });
 
 test("final-candle crossover is explicitly left unfilled", () => {
@@ -340,6 +458,26 @@ test("Research Lab backup validates the whole bundle before a bounded idempotent
 
   assert.throws(() => validateResearchLabBackup({ ...backup, unexpected: true }), (error) => error.code === "RESEARCH_LAB_BACKUP_INVALID");
   assert.throws(() => validateResearchLabBackup({ schema_version: "qo.research-lab-backup.v1", runs: [fixedRun, fixedRun] }), (error) => error.code === "RESEARCH_LAB_BACKUP_INVALID");
+});
+
+test("V2 backup round-trips mixed V1 and V2 manifests while V1 bundles remain V1-only", async (t) => {
+  if (!fixedRun || !fixedV2Run) return t.fail("Pinned V1 and V2 runs are required for mixed backup verification.");
+  const mixed = { schema_version: "qo.research-lab-backup.v2", runs: [fixedRun, fixedV2Run] };
+  assert.throws(
+    () => validateResearchLabBackup({ schema_version: "qo.research-lab-backup.v1", runs: [fixedV2Run] }),
+    (error) => error.code === "RESEARCH_LAB_BACKUP_INVALID",
+  );
+  assert.deepEqual(validateResearchLabBackup(mixed).runs.map((run) => run.schema_version), [fixedRun.schema_version, fixedV2Run.schema_version]);
+
+  const root = await mkdtemp(join(tmpdir(), "qo-research-lab-mixed-backup-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  const restored = await restoreResearchLabBackupAtRoot(root, mixed);
+  assert.deepEqual(new Set(restored.restored_run_ids), new Set([fixedRun.run_id, fixedV2Run.run_id]));
+  assert.deepEqual(await readResearchRunAtRoot(root, fixedRun.run_id), fixedRun);
+  assert.deepEqual(await readResearchRunAtRoot(root, fixedV2Run.run_id), fixedV2Run);
+  const exported = await createResearchLabBackupAtRoot(root);
+  assert.equal(exported.schema_version, "qo.research-lab-backup.v2");
+  assert.deepEqual(new Set(exported.runs.map((run) => run.schema_version)), new Set([fixedRun.schema_version, fixedV2Run.schema_version]));
 });
 
 test("Research Lab restore rejects a divergent existing ID without overwriting its bytes", async (t) => {

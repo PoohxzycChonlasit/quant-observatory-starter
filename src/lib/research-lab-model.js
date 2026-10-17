@@ -1,6 +1,11 @@
 import { createHash } from "node:crypto";
+import {
+  RESEARCH_LAB_DECISION_REASON_EXPLANATIONS,
+  RESEARCH_LAB_DECISION_TRACE_SCHEMA,
+} from "./research-lab-decision-trace.js";
 
 export const RESEARCH_LAB_SCHEMA = "qo.research-lab-run.v1";
+export const RESEARCH_LAB_SCHEMA_V2 = "qo.research-lab-run.v2";
 export const RESEARCH_LAB_REQUEST_SCHEMA = "qo.research-lab-request.v1";
 export const RESEARCH_LAB_CLASSIFICATION = "HYPOTHETICAL_OFFLINE_SIMULATION";
 export const RESEARCH_LAB_STRATEGY_ID = "qo.hypothetical.sma-crossover";
@@ -8,6 +13,8 @@ export const RESEARCH_LAB_STRATEGY_VERSION = "1.0.0";
 export const RESEARCH_LAB_INTERVAL_MS = 300_000;
 export const RESEARCH_LAB_MAX_CANDLES = 8_640;
 export const RESEARCH_LAB_MAX_SWEEP_RUNS = 25;
+export const RESEARCH_LAB_MAX_RUN_BYTES = 2 * 1024 * 1024;
+export const RESEARCH_LAB_MAX_DECISION_EVENTS = RESEARCH_LAB_MAX_CANDLES + 1;
 export const RESEARCH_LAB_INITIAL_CASH_USDT = 10_000;
 export const RESEARCH_LAB_CATALOG_SHA256 = "a35a007b016bea8829a52cce5e52f8392e8701a8571a6af0a76f36f651aebc28";
 export const RESEARCH_LAB_CANDLE_SHA256 = "ec158529eb32c2a5ccfdee59760ed90ddc9095a80bdc1cf4fe5d15e032e4c8b0";
@@ -27,11 +34,20 @@ const CANDLE_KEYS = [
   "end_utc_exclusive", "open", "high", "low", "close", "volume",
 ];
 const FLOAT_CANDLE_KEYS = new Set(["open", "high", "low", "close", "volume"]);
-const RUN_KEYS = [
+const RUN_KEYS_V1 = [
   "schema_version", "run_id", "output_sha256", "classification", "dataset_provenance",
   "strategy", "config", "evaluation_period", "execution_model", "warm_up",
   "sample_assessment", "metrics", "time_segments", "risk_limit_event", "fills",
   "unfilled_signal", "daily_equity_curve", "parameter_sensitivity", "fee_slippage_sensitivity",
+].sort();
+const RUN_KEYS_V2 = [...RUN_KEYS_V1, "decision_trace"].sort();
+const DECISION_TRACE_EVENT_KEYS = [
+  "sequence", "event_type", "action", "reason_code", "decision_reason_code", "risk_disposition",
+  "decision_time_utc", "source_candle", "disposition", "disposition_time_utc", "fill_index",
+  "execution_candle", "unfilled_status", "risk_observation",
+].sort();
+const CANDLE_REFERENCE_KEYS = [
+  "source_day_index", "date_utc", "row_index_in_partition", "source_open_time_ms", "source_close_time_ms",
 ].sort();
 const INITIAL_CASH = RESEARCH_LAB_INITIAL_CASH_USDT;
 const EPSILON = 1e-8;
@@ -201,8 +217,9 @@ function rounded(value) {
   return Object.is(scaled, -0) ? 0 : scaled;
 }
 
-/** @param {Record<string, any>[]} candles @param {ReturnType<typeof validateResearchLabConfig>} config */
-function simulateCore(candles, config) {
+/** @param {Record<string, any>[]} candles @param {ReturnType<typeof validateResearchLabConfig>} config @param {{includeDecisionTrace?:boolean}} [options] */
+function simulateCore(candles, config, options = {}) {
+  const includeDecisionTrace = options.includeDecisionTrace === true;
   const signals = deriveSmaCrossoverSignals(candles, config);
   const signalByIndex = new Map(signals.map((signal) => [signal.signal_index, signal]));
   const feeRate = config.fee_bps / 10_000;
@@ -218,6 +235,7 @@ function simulateCore(candles, config) {
   let maxDrawdownTroughIndex = 0;
   let halted = false;
   let riskLimitEvent = null;
+  /** @type {{action:"BUY"|"SELL",reason:string,signal_index:number,trace_event_index?:number}|null} */
   let pending = null;
   let entries = 0;
   let exits = 0;
@@ -234,12 +252,22 @@ function simulateCore(candles, config) {
   const closeEquities = [];
   /** @type {Array<Record<string, any>>} */
   const dailyCurve = [];
+  /** @type {Array<Record<string, any>>} */
+  const decisionTrace = [];
+  /** @param {Record<string, any>} event */
+  const appendDecisionEvent = (event) => {
+    if (!includeDecisionTrace) return null;
+    const sequence = decisionTrace.length + 1;
+    decisionTrace.push({ sequence, ...event });
+    return sequence - 1;
+  };
   let dailyKey = "";
   let dailyPoint = null;
 
   for (let index = 0; index < candles.length; index += 1) {
     const candle = candles[index];
     if (pending) {
+      const pendingTraceEventIndex = pending.trace_event_index;
       const signalCandle = candles[pending.signal_index];
       if (signalCandle.source_close_time_ms >= candle.source_open_time_ms) {
         throw new ResearchLabModelError("RESEARCH_LAB_EXECUTION_ORDER_INVALID");
@@ -275,6 +303,7 @@ function simulateCore(candles, config) {
       if (![cash, quantity, totalFees].every(Number.isFinite) || cash < -EPSILON || quantity < -EPSILON) {
         throw new ResearchLabModelError("RESEARCH_LAB_ACCOUNTING_INVALID");
       }
+      const fillIndex = fills.length;
       fills.push({
         side,
         reason: pending.reason,
@@ -290,6 +319,14 @@ function simulateCore(candles, config) {
         notional_usdt: rounded(notional),
         fee_usdt: rounded(fee),
       });
+      if (includeDecisionTrace && pendingTraceEventIndex !== undefined) {
+        const traceEvent = decisionTrace[pendingTraceEventIndex];
+        if (!traceEvent) throw new ResearchLabModelError("RESEARCH_LAB_TRACE_CORRELATION_INVALID");
+        traceEvent.disposition = "FILLED";
+        traceEvent.disposition_time_utc = candle.start_utc;
+        traceEvent.fill_index = fillIndex;
+        traceEvent.execution_candle_index = index;
+      }
       pending = null;
     }
 
@@ -320,8 +357,10 @@ function simulateCore(candles, config) {
       forwardMaxDrawdown = Math.max(forwardMaxDrawdown, /** @type {number} */ (forwardPeak) > 0 ? (/** @type {number} */ (forwardPeak) - equity) / /** @type {number} */ (forwardPeak) : 0);
     }
 
+    let riskTriggeredThisCandle = false;
     if (!halted && quantity > EPSILON && drawdown >= config.max_drawdown_fraction) {
       halted = true;
+      riskTriggeredThisCandle = true;
       riskLimitEvent = {
         status: "TRIGGERED",
         signal_timestamp_utc: candle.source_close_utc,
@@ -331,17 +370,77 @@ function simulateCore(candles, config) {
         threshold_fraction: config.max_drawdown_fraction,
         flattening_timing: "NEXT_OBSERVED_CANDLE_OPEN",
       };
-      pending = { action: "SELL", reason: "MAX_DRAWDOWN_LIMIT", signal_index: index };
+      const riskTraceEventIndex = appendDecisionEvent({
+        event_type: "RISK_TRIGGER",
+        action: "FLATTEN_LONG",
+        reason_code: "MAX_DRAWDOWN_LIMIT",
+        decision_reason_code: "DRAWDOWN_TRIGGERED",
+        risk_disposition: "TRIGGERED_AND_HALTED",
+        decision_time_utc: candle.source_close_utc,
+        source_candle_index: index,
+        disposition: "PENDING",
+        disposition_time_utc: candle.source_close_utc,
+        fill_index: null,
+        execution_candle_index: null,
+        unfilled_status: null,
+        risk_observation: {
+          observed_drawdown_fraction: rounded(drawdown),
+          threshold_fraction: config.max_drawdown_fraction,
+          flattening_timing: "NEXT_OBSERVED_CANDLE_OPEN",
+        },
+      });
+      pending = {
+        action: "SELL",
+        reason: "MAX_DRAWDOWN_LIMIT",
+        signal_index: index,
+        ...(riskTraceEventIndex === null ? {} : { trace_event_index: riskTraceEventIndex }),
+      };
     }
 
-    if (!halted) {
-      const signal = signalByIndex.get(index);
-      if (signal) {
-        if (signal.action === "ENTER_LONG" && quantity <= EPSILON) {
-          pending = { action: "BUY", reason: "SMA_CROSSOVER_UP", signal_index: index };
-        } else if (signal.action === "EXIT_LONG" && quantity > EPSILON) {
-          pending = { action: "SELL", reason: "SMA_CROSSOVER_DOWN", signal_index: index };
-        }
+    const signal = signalByIndex.get(index);
+    if (signal) {
+      const riskDisposition = halted
+        ? (riskTriggeredThisCandle ? "TRIGGERED_THIS_CANDLE" : "HALTED_PREVIOUSLY")
+        : "NOT_TRIGGERED";
+      let decisionReasonCode;
+      /** @type {"BUY"|"SELL"|null} */
+      let orderAction = null;
+      let orderReason = null;
+      if (halted) {
+        decisionReasonCode = "RISK_LIMIT_HALTED";
+      } else if (signal.action === "ENTER_LONG" && quantity <= EPSILON) {
+        decisionReasonCode = "ENTRY_QUEUED";
+        orderAction = "BUY";
+        orderReason = "SMA_CROSSOVER_UP";
+      } else if (signal.action === "EXIT_LONG" && quantity > EPSILON) {
+        decisionReasonCode = "EXIT_QUEUED";
+        orderAction = "SELL";
+        orderReason = "SMA_CROSSOVER_DOWN";
+      } else {
+        decisionReasonCode = signal.action === "ENTER_LONG" ? "ALREADY_LONG" : "ALREADY_FLAT";
+      }
+      const eventIndex = appendDecisionEvent({
+        event_type: "CROSSOVER_CANDIDATE",
+        action: signal.action,
+        reason_code: signal.action === "ENTER_LONG" ? "SMA_CROSSOVER_UP" : "SMA_CROSSOVER_DOWN",
+        decision_reason_code: decisionReasonCode,
+        risk_disposition: riskDisposition,
+        decision_time_utc: candle.source_close_utc,
+        source_candle_index: index,
+        disposition: orderAction ? "PENDING" : "SUPPRESSED",
+        disposition_time_utc: candle.source_close_utc,
+        fill_index: null,
+        execution_candle_index: null,
+        unfilled_status: null,
+        risk_observation: null,
+      });
+      if (orderAction && orderReason) {
+        pending = {
+          action: orderAction,
+          reason: orderReason,
+          signal_index: index,
+          ...(eventIndex === null ? {} : { trace_event_index: eventIndex }),
+        };
       }
     }
 
@@ -370,9 +469,16 @@ function simulateCore(candles, config) {
     signal_close_time_ms: pendingSignal.source_close_time_ms,
     status: "NO_NEXT_OBSERVED_CANDLE",
   } : null;
+  if (includeDecisionTrace && pending?.trace_event_index !== undefined) {
+    const traceEvent = decisionTrace[pending.trace_event_index];
+    if (!traceEvent || traceEvent.disposition !== "PENDING") throw new ResearchLabModelError("RESEARCH_LAB_TRACE_CORRELATION_INVALID");
+    traceEvent.disposition = "UNFILLED";
+    traceEvent.disposition_time_utc = last.source_close_utc;
+    traceEvent.unfilled_status = "NO_NEXT_OBSERVED_CANDLE";
+  }
   const inSampleEndingEquity = closeEquities[splitIndex - 1];
   const baselineEquity = forwardStartEquity ?? inSampleEndingEquity;
-  return {
+  const result = /** @type {Record<string, any>} */ ({
     metrics: {
       initial_equity_usdt: INITIAL_CASH,
       ending_equity_usdt: rounded(endingEquity),
@@ -417,16 +523,18 @@ function simulateCore(candles, config) {
     ],
     riskLimitEvent,
     halted,
-  };
+  });
+  if (includeDecisionTrace) result.decisionTrace = decisionTrace;
+  return result;
 }
 
 /** Run the bounded hypothetical SMA model without persistence; used by contract tests and fixed-source run creation. */
-/** @param {unknown} rawCandles @param {unknown} rawConfig */
-export function simulateSmaCrossover(rawCandles, rawConfig) {
+/** @param {unknown} rawCandles @param {unknown} rawConfig @param {{includeDecisionTrace?:boolean}} [options] */
+export function simulateSmaCrossover(rawCandles, rawConfig, options = {}) {
   const candles = validateResearchCandles(rawCandles);
   const config = validateResearchLabConfig(rawConfig);
   if (candles.length <= config.slow_period) throw new ResearchLabModelError("RESEARCH_LAB_WARM_UP_INSUFFICIENT");
-  return simulateCore(candles, config);
+  return simulateCore(candles, config, options);
 }
 
 /** @param {Record<string, any>} provenance */
@@ -696,9 +804,92 @@ export function createResearchRun(candles, provenance, rawConfig) {
   return run;
 }
 
+/** @param {number} candleIndex @param {Record<string, any>[]} candles @param {Record<string, any>} dataset */
+function createDecisionCandleReference(candleIndex, candles, dataset) {
+  const candle = candles[candleIndex];
+  if (!candle) throw new ResearchLabModelError("RESEARCH_LAB_TRACE_CANDLE_REFERENCE_INVALID");
+  const dateUtc = candle.start_utc.slice(0, 10);
+  const sourceDayIndex = dataset.source_days.findIndex((/** @type {Record<string, any>} */ day) => day.date_utc === dateUtc);
+  if (sourceDayIndex < 0) throw new ResearchLabModelError("RESEARCH_LAB_TRACE_CANDLE_REFERENCE_INVALID");
+  const dayStartMs = Date.parse(`${dateUtc}T00:00:00.000Z`);
+  const rowIndexInPartition = (candle.source_open_time_ms - dayStartMs) / RESEARCH_LAB_INTERVAL_MS;
+  if (!Number.isSafeInteger(rowIndexInPartition) || rowIndexInPartition < 0 || rowIndexInPartition >= 288) {
+    throw new ResearchLabModelError("RESEARCH_LAB_TRACE_CANDLE_REFERENCE_INVALID");
+  }
+  return {
+    source_day_index: sourceDayIndex,
+    date_utc: dateUtc,
+    row_index_in_partition: rowIndexInPartition,
+    source_open_time_ms: candle.source_open_time_ms,
+    source_close_time_ms: candle.source_close_time_ms,
+  };
+}
+
+/** @param {Record<string, any>[]} candles @param {Record<string, any>} provenance @param {unknown} rawConfig */
+export function createResearchRunV2(candles, provenance, rawConfig) {
+  const v1Run = createResearchRun(candles, provenance, rawConfig);
+  const rows = validateResearchCandles(candles);
+  const dataset = validateDatasetProvenance(provenance);
+  const config = validateResearchLabConfig(rawConfig);
+  const traced = simulateCore(rows, config, { includeDecisionTrace: true });
+  if (canonicalResearchJson(traced.fills) !== canonicalResearchJson(v1Run.fills)
+    || canonicalResearchJson(traced.riskLimitEvent) !== canonicalResearchJson(v1Run.risk_limit_event)
+    || canonicalResearchJson(traced.unfilledSignal) !== canonicalResearchJson(v1Run.unfilled_signal)) {
+    throw new ResearchLabModelError("RESEARCH_LAB_TRACE_SIMULATION_DIVERGED");
+  }
+  const events = traced.decisionTrace.map((/** @type {Record<string, any>} */ event) => {
+    const { source_candle_index: sourceCandleIndex, execution_candle_index: executionCandleIndex, ...storedEvent } = event;
+    return {
+      ...storedEvent,
+      source_candle: createDecisionCandleReference(sourceCandleIndex, rows, dataset),
+      execution_candle: executionCandleIndex === null
+        ? null
+        : createDecisionCandleReference(executionCandleIndex, rows, dataset),
+    };
+  });
+  const output = /** @type {Record<string, any>} */ ({
+    ...Object.fromEntries(Object.entries(v1Run).filter(([key]) => !["schema_version", "run_id", "output_sha256"].includes(key))),
+    decision_trace: {
+      schema_version: RESEARCH_LAB_DECISION_TRACE_SCHEMA,
+      events,
+    },
+  });
+  const run = {
+    schema_version: RESEARCH_LAB_SCHEMA_V2,
+    run_id: researchSha256({
+      schema_version: RESEARCH_LAB_SCHEMA_V2,
+      classification: output.classification,
+      dataset_id: output.dataset_provenance.dataset_id,
+      catalog_sha256: output.dataset_provenance.catalog_sha256,
+      normalized_candles_sha256: output.dataset_provenance.normalized_candles_sha256,
+      period_start_utc: output.evaluation_period.start_utc,
+      period_end_utc_exclusive: output.evaluation_period.end_utc_exclusive,
+      strategy_id: output.strategy.id,
+      strategy_version: output.strategy.version,
+      config: output.config,
+      execution_model: output.execution_model,
+      split_policy: output.sample_assessment,
+    }),
+    output_sha256: researchSha256(output),
+    ...output,
+  };
+  if (Buffer.byteLength(canonicalResearchJson(run), "utf8") > RESEARCH_LAB_MAX_RUN_BYTES) {
+    throw new ResearchLabModelError("RESEARCH_LAB_RUN_TOO_LARGE");
+  }
+  if (!validateResearchRunV2(run)) throw new ResearchLabModelError("RESEARCH_LAB_OUTPUT_INVALID");
+  return run;
+}
+
 /** @param {unknown} value */
 export function validateResearchRun(value) {
-  if (!hasExactKeys(value, RUN_KEYS) || value.schema_version !== RESEARCH_LAB_SCHEMA
+  if (!isRecord(value)) return false;
+  if (value.schema_version === RESEARCH_LAB_SCHEMA_V2) return validateResearchRunV2(value);
+  return validateResearchRunV1(value);
+}
+
+/** @param {unknown} value */
+export function validateResearchRunV1(value) {
+  if (!hasExactKeys(value, RUN_KEYS_V1) || value.schema_version !== RESEARCH_LAB_SCHEMA
     || value.classification !== RESEARCH_LAB_CLASSIFICATION || !isDigest(value.run_id) || !isDigest(value.output_sha256)
     || !isRecord(value.dataset_provenance) || !isRecord(value.strategy) || !isRecord(value.config)
     || !isRecord(value.evaluation_period) || !isRecord(value.execution_model) || !isRecord(value.warm_up)
@@ -713,6 +904,28 @@ export function validateResearchRun(value) {
     validateDatasetProvenance(value.dataset_provenance);
     validateResearchLabConfig(value.config);
     return validateResearchRunDetails(value);
+  } catch {
+    return false;
+  }
+}
+
+/** @param {unknown} value */
+export function validateResearchRunV2(value) {
+  if (!hasExactKeys(value, RUN_KEYS_V2) || value.schema_version !== RESEARCH_LAB_SCHEMA_V2
+    || value.classification !== RESEARCH_LAB_CLASSIFICATION || !isDigest(value.run_id) || !isDigest(value.output_sha256)
+    || !isRecord(value.dataset_provenance) || !isRecord(value.strategy) || !isRecord(value.config)
+    || !isRecord(value.evaluation_period) || !isRecord(value.execution_model) || !isRecord(value.warm_up)
+    || !isRecord(value.sample_assessment) || !isRecord(value.metrics) || !Array.isArray(value.time_segments)
+    || !Array.isArray(value.fills) || !(value.unfilled_signal === null || isRecord(value.unfilled_signal))
+    || !Array.isArray(value.daily_equity_curve) || !Array.isArray(value.parameter_sensitivity)
+    || !Array.isArray(value.fee_slippage_sensitivity) || !isRecord(value.decision_trace)
+    || value.fills.length > RESEARCH_LAB_MAX_CANDLES || value.daily_equity_curve.length > 30) return false;
+  try {
+    if (Buffer.byteLength(canonicalResearchJson(value), "utf8") > RESEARCH_LAB_MAX_RUN_BYTES
+      || !validateStoredDigest(value)) return false;
+    validateDatasetProvenance(value.dataset_provenance);
+    validateResearchLabConfig(value.config);
+    return validateResearchRunDetails(value) && validateDecisionTrace(value);
   } catch {
     return false;
   }
@@ -969,12 +1182,144 @@ function validateResearchRunDetails(run) {
   return true;
 }
 
+/** @param {unknown} value @param {Record<string, any>} provenance */
+function validateDecisionCandleReference(value, provenance) {
+  if (!hasExactKeys(value, CANDLE_REFERENCE_KEYS) || !Number.isSafeInteger(value.source_day_index)
+    || value.source_day_index < 0 || value.source_day_index >= provenance.source_days.length
+    || !Number.isSafeInteger(value.row_index_in_partition) || value.row_index_in_partition < 0 || value.row_index_in_partition >= 288
+    || !Number.isSafeInteger(value.source_open_time_ms) || !Number.isSafeInteger(value.source_close_time_ms)) return false;
+  const day = provenance.source_days[value.source_day_index];
+  if (!day || value.date_utc !== day.date_utc || !/^2026-09-\d{2}$|^2026-10-\d{2}$/.test(value.date_utc)) return false;
+  const expectedOpen = Date.parse(`${value.date_utc}T00:00:00.000Z`) + value.row_index_in_partition * RESEARCH_LAB_INTERVAL_MS;
+  return value.source_open_time_ms === expectedOpen
+    && value.source_close_time_ms === expectedOpen + RESEARCH_LAB_INTERVAL_MS - 1;
+}
+
+/** @param {Record<string, any>} run */
+function validateDecisionTrace(run) {
+  const trace = run.decision_trace;
+  if (!hasExactKeys(trace, ["schema_version", "events"])
+    || trace.schema_version !== RESEARCH_LAB_DECISION_TRACE_SCHEMA
+    || !Array.isArray(trace.events) || trace.events.length > RESEARCH_LAB_MAX_DECISION_EVENTS) return false;
+  const provenance = run.dataset_provenance;
+  const matchedFillIndexes = new Set();
+  let previousSourceOpen = -1;
+  let previousSourcePriority = -1;
+  let riskEventCount = 0;
+  let unfilledEventCount = 0;
+  const candidateSourceOpens = new Set();
+  let fillStateIndex = 0;
+  let stateAtDecision = "FLAT";
+  const riskOpen = run.risk_limit_event?.signal_open_time_ms ?? null;
+  const startMs = Date.parse(run.evaluation_period.start_utc);
+
+  for (let index = 0; index < trace.events.length; index += 1) {
+    const event = trace.events[index];
+    if (!hasExactKeys(event, DECISION_TRACE_EVENT_KEYS) || event.sequence !== index + 1
+      || !["CROSSOVER_CANDIDATE", "RISK_TRIGGER"].includes(event.event_type)
+      || !isCanonicalUtc(event.decision_time_utc) || !isCanonicalUtc(event.disposition_time_utc)
+      || Date.parse(event.disposition_time_utc) < Date.parse(event.decision_time_utc)
+      || !validateDecisionCandleReference(event.source_candle, provenance)
+      || event.decision_time_utc !== new Date(event.source_candle.source_close_time_ms).toISOString()
+      || event.source_candle.source_open_time_ms < startMs
+      || event.source_candle.source_open_time_ms >= startMs + RESEARCH_LAB_MAX_CANDLES * RESEARCH_LAB_INTERVAL_MS
+      || !["FILLED", "UNFILLED", "SUPPRESSED"].includes(event.disposition)
+      || !(event.fill_index === null || Number.isSafeInteger(event.fill_index))
+      || !(event.execution_candle === null || validateDecisionCandleReference(event.execution_candle, provenance))
+      || !(event.unfilled_status === null || event.unfilled_status === "NO_NEXT_OBSERVED_CANDLE")) return false;
+
+    const sourceOpen = event.source_candle.source_open_time_ms;
+    const sourceIndex = (sourceOpen - startMs) / RESEARCH_LAB_INTERVAL_MS;
+    const priority = event.event_type === "RISK_TRIGGER" ? 0 : 1;
+    if (!Number.isSafeInteger(sourceIndex) || sourceIndex < 0 || sourceIndex >= RESEARCH_LAB_MAX_CANDLES
+      || sourceOpen < previousSourceOpen || (sourceOpen === previousSourceOpen && priority < previousSourcePriority)) return false;
+    previousSourceOpen = sourceOpen;
+    previousSourcePriority = priority;
+
+    if (event.event_type === "CROSSOVER_CANDIDATE") {
+      if (![
+        "ENTER_LONG", "EXIT_LONG",
+      ].includes(event.action)
+        || event.reason_code !== (event.action === "ENTER_LONG" ? "SMA_CROSSOVER_UP" : "SMA_CROSSOVER_DOWN")
+        || !["ENTRY_QUEUED", "EXIT_QUEUED", "ALREADY_LONG", "ALREADY_FLAT", "RISK_LIMIT_HALTED"].includes(event.decision_reason_code)
+        || event.risk_observation !== null || candidateSourceOpens.has(sourceOpen)) return false;
+      candidateSourceOpens.add(sourceOpen);
+      const expectedRiskDisposition = riskOpen === null || sourceOpen < riskOpen
+        ? "NOT_TRIGGERED"
+        : sourceOpen === riskOpen ? "TRIGGERED_THIS_CANDLE" : "HALTED_PREVIOUSLY";
+      if (event.risk_disposition !== expectedRiskDisposition) return false;
+      while (fillStateIndex < run.fills.length && run.fills[fillStateIndex].execution_open_time_ms <= sourceOpen) {
+        stateAtDecision = run.fills[fillStateIndex].side === "BUY" ? "LONG" : "FLAT";
+        fillStateIndex += 1;
+      }
+      if (event.decision_reason_code === "ENTRY_QUEUED" && (event.action !== "ENTER_LONG" || stateAtDecision !== "FLAT" || expectedRiskDisposition !== "NOT_TRIGGERED")) return false;
+      if (event.decision_reason_code === "EXIT_QUEUED" && (event.action !== "EXIT_LONG" || stateAtDecision !== "LONG" || expectedRiskDisposition !== "NOT_TRIGGERED")) return false;
+      if (event.decision_reason_code === "ALREADY_LONG" && (event.action !== "ENTER_LONG" || stateAtDecision !== "LONG" || expectedRiskDisposition !== "NOT_TRIGGERED")) return false;
+      if (event.decision_reason_code === "ALREADY_FLAT" && (event.action !== "EXIT_LONG" || stateAtDecision !== "FLAT" || expectedRiskDisposition !== "NOT_TRIGGERED")) return false;
+      if (event.decision_reason_code === "RISK_LIMIT_HALTED" && expectedRiskDisposition === "NOT_TRIGGERED") return false;
+      if (event.decision_reason_code === "RISK_LIMIT_HALTED") {
+        if (event.disposition !== "SUPPRESSED" || event.disposition_time_utc !== event.decision_time_utc
+          || event.fill_index !== null || event.execution_candle !== null || event.unfilled_status !== null) return false;
+      } else if (event.decision_reason_code === "ALREADY_LONG" || event.decision_reason_code === "ALREADY_FLAT") {
+        if (event.disposition !== "SUPPRESSED" || event.disposition_time_utc !== event.decision_time_utc
+          || event.fill_index !== null || event.execution_candle !== null || event.unfilled_status !== null) return false;
+      } else if (!validateDecisionDisposition(event, run, matchedFillIndexes, sourceOpen,
+        event.action === "ENTER_LONG" ? "BUY" : "SELL",
+        event.action === "ENTER_LONG" ? "SMA_CROSSOVER_UP" : "SMA_CROSSOVER_DOWN")) return false;
+    } else {
+      riskEventCount += 1;
+      if (riskEventCount > 1 || event.action !== "FLATTEN_LONG" || event.reason_code !== "MAX_DRAWDOWN_LIMIT"
+        || event.decision_reason_code !== "DRAWDOWN_TRIGGERED" || event.risk_disposition !== "TRIGGERED_AND_HALTED"
+        || !hasExactKeys(event.risk_observation, ["observed_drawdown_fraction", "threshold_fraction", "flattening_timing"])
+        || event.risk_observation.threshold_fraction !== run.config.max_drawdown_fraction
+        || event.risk_observation.flattening_timing !== "NEXT_OBSERVED_CANDLE_OPEN"
+        || !isFiniteNumber(event.risk_observation.observed_drawdown_fraction)
+        || !run.risk_limit_event || sourceOpen !== run.risk_limit_event.signal_open_time_ms
+        || event.risk_observation.observed_drawdown_fraction !== run.risk_limit_event.observed_drawdown_fraction
+        || event.risk_observation.threshold_fraction !== run.risk_limit_event.threshold_fraction
+        || event.disposition === "SUPPRESSED") return false;
+      if (!validateDecisionDisposition(event, run, matchedFillIndexes, sourceOpen, "SELL", "MAX_DRAWDOWN_LIMIT")) return false;
+    }
+
+    if (event.disposition === "UNFILLED") unfilledEventCount += 1;
+  }
+
+  if ((run.risk_limit_event === null) !== (riskEventCount === 0)
+    || (run.unfilled_signal === null) !== (unfilledEventCount === 0)
+    || unfilledEventCount > 1 || matchedFillIndexes.size !== run.fills.length) return false;
+  return true;
+}
+
+/** @param {Record<string, any>} event @param {Record<string, any>} run @param {Set<number>} matchedFillIndexes @param {number} sourceOpen @param {string} side @param {string} reason */
+function validateDecisionDisposition(event, run, matchedFillIndexes, sourceOpen, side, reason) {
+  if (event.disposition === "FILLED") {
+    if (!Number.isSafeInteger(event.fill_index) || event.fill_index < 0 || event.fill_index >= run.fills.length
+      || matchedFillIndexes.has(event.fill_index) || event.unfilled_status !== null || !event.execution_candle) return false;
+    const fill = run.fills[event.fill_index];
+    if (fill.side !== side || fill.reason !== reason || fill.signal_open_time_ms !== sourceOpen
+      || fill.execution_open_time_ms !== event.execution_candle.source_open_time_ms
+      || fill.execution_timestamp_utc !== event.disposition_time_utc
+      || event.execution_candle.source_close_time_ms < event.source_candle.source_close_time_ms) return false;
+    matchedFillIndexes.add(event.fill_index);
+    return true;
+  }
+  if (event.disposition !== "UNFILLED" || event.fill_index !== null || event.execution_candle !== null
+    || event.unfilled_status !== "NO_NEXT_OBSERVED_CANDLE"
+    || event.source_candle.source_open_time_ms !== Date.parse(run.evaluation_period.end_utc_exclusive) - RESEARCH_LAB_INTERVAL_MS
+    || event.disposition_time_utc !== new Date(Date.parse(run.evaluation_period.end_utc_exclusive) - 1).toISOString()) return false;
+  const unfilled = run.unfilled_signal;
+  const expectedAction = side === "BUY" ? "BUY" : "SELL";
+  return unfilled !== null && unfilled.action === expectedAction && unfilled.reason === reason
+    && unfilled.signal_open_time_ms === sourceOpen && unfilled.signal_timestamp_utc === event.decision_time_utc
+    && unfilled.status === event.unfilled_status;
+}
+
 /** @param {Record<string, any>} run */
 function validateStoredDigest(run) {
   try {
     const output = Object.fromEntries(Object.entries(run).filter(([key]) => !["schema_version", "run_id", "output_sha256"].includes(key)));
     if (researchSha256(output) !== run.output_sha256) return false;
-    const expectedId = researchSha256({
+    const identity = {
       classification: run.classification,
       dataset_id: run.dataset_provenance.dataset_id,
       catalog_sha256: run.dataset_provenance.catalog_sha256,
@@ -986,7 +1331,10 @@ function validateStoredDigest(run) {
       config: run.config,
       execution_model: run.execution_model,
       split_policy: run.sample_assessment,
-    });
+    };
+    const expectedId = researchSha256(run.schema_version === RESEARCH_LAB_SCHEMA_V2
+      ? { schema_version: RESEARCH_LAB_SCHEMA_V2, ...identity }
+      : identity);
     return expectedId === run.run_id;
   } catch {
     return false;
@@ -1181,7 +1529,47 @@ export function serializeResearchRunReportMarkdown(value) {
     "No export timestamp is included. Timestamps in this report are only the source candle or simulation timestamps stored in the validated run.",
     "",
   ];
+  if (run.schema_version === RESEARCH_LAB_SCHEMA_V2) {
+    const traceLines = [
+      "## Decision trace",
+      "",
+      `The ${run.decision_trace.events.length} ordered events below are deterministic simulator decisions. Candle references resolve by UTC date, row index, and validated normalized-partition SHA-256; they do not describe engine activity or actual orders.`,
+      "",
+      tableRow(["#", "Decision time", "Action / reason", "Risk disposition", "Outcome", "Source candle", "Execution candle"]),
+      tableRow(["---:", "---", "---", "---", "---", "---", "---"]),
+      ...run.decision_trace.events.map((/** @type {Record<string, any>} */ event) => {
+        const sourceDay = run.dataset_provenance.source_days[event.source_candle.source_day_index];
+        const execution = event.execution_candle
+          ? `${event.execution_candle.date_utc} row ${event.execution_candle.row_index_in_partition}, ${new Date(event.execution_candle.source_open_time_ms).toISOString()} open; ${sourceDayForReference(run, event.execution_candle).normalized_partition_path} SHA-256 ${sourceDayForReference(run, event.execution_candle).normalized_partition_sha256}`
+          : "—";
+        const riskObservation = event.risk_observation
+          ? `; observed drawdown ${fraction(event.risk_observation.observed_drawdown_fraction)} against threshold ${fraction(event.risk_observation.threshold_fraction)}`
+          : "";
+        const explanation = RESEARCH_LAB_DECISION_REASON_EXPLANATIONS[/** @type {keyof typeof RESEARCH_LAB_DECISION_REASON_EXPLANATIONS} */ (event.decision_reason_code)] ?? "Explanation unavailable.";
+        const actionReason = `${event.action} / ${event.reason_code}: ${explanation}`;
+        return tableRow([
+          event.sequence,
+          event.decision_time_utc,
+          actionReason,
+          `${event.risk_disposition}${riskObservation}`,
+          `${event.disposition}${event.fill_index === null ? "" : ` / fill ${event.fill_index + 1}`}${event.unfilled_status ? ` / ${event.unfilled_status}` : ""}`,
+          `${event.source_candle.date_utc} row ${event.source_candle.row_index_in_partition}, ${event.source_candle.source_open_time_ms}–${event.source_candle.source_close_time_ms}; ${sourceDay.normalized_partition_path} SHA-256 ${sourceDay.normalized_partition_sha256}`,
+          execution,
+        ]);
+      }),
+      "",
+      "Trace event order follows decision time. A queued action's disposition records its hypothetical next-open fill or its explicit unfilled status; suppressed candidates remain visible with their reason.",
+      "",
+    ];
+    const interpretationIndex = lines.indexOf("## Interpretation limits");
+    lines.splice(interpretationIndex < 0 ? lines.length : interpretationIndex, 0, ...traceLines);
+  }
   return lines.join("\n");
+}
+
+/** @param {Record<string, any>} run @param {Record<string, any>} reference */
+function sourceDayForReference(run, reference) {
+  return run.dataset_provenance.source_days[reference.source_day_index];
 }
 
 /** @param {unknown} value */
