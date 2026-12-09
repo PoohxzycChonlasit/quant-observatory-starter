@@ -1,5 +1,7 @@
 # Quant Observatory — Local Research Workstation
 
+**Current checkpoint:** Local, read-only research workstation. Source-document and partial replay checks do not establish verified live feeds, system integration, or deployment.
+
 **Status: MONITORING CORE ACCEPTANCE / SOURCE DOCUMENTS VERIFIED / NO VERIFIED RUNTIME FEEDS / REPLAY PARTIAL / NOT DEPLOYED.** 2026-10-16.
 Private local-first application for monitoring, analyzing and diagnosing three independent trading research engines. Read-only adapters expose only approved source-document evidence for Futures and Polymarket; OV1 source identity remains UNKNOWN. Runtime, research status, freshness, and trading outcomes remain UNKNOWN where no eligible source supplies them. See [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md) and [`docs/INTEGRATION_MATRIX.md`](docs/INTEGRATION_MATRIX.md) for the accepted evidence and limitations.
 
